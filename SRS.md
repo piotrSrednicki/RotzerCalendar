@@ -13,7 +13,7 @@ The application is a Polish-language, offline-first fertility-awareness logbook 
 
 ### Technology
 
-- Python 3.11 or newer
+- Python 3.12 or newer
 - Flet, using `flet[all]`
 - Android App Bundle built with `flet build aab`
 
