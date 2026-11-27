@@ -88,6 +88,9 @@ These are product requirements and planning assumptions to verify against curren
 - Plan to target Android 16 (API level 36) for new Play Store submissions from August 31, 2026, subject to confirmation of the policy in force at release.
 - Publish a public Privacy Policy URL (for example, using GitHub Pages).
 - The policy must state that cycle data is stored in the user's personal Google Drive, is not stored in a local database or on developer servers, and requires Google Drive access.
+- A draft is maintained in [PRIVACY_POLICY.md](PRIVACY_POLICY.md). It is not
+  suitable for publication until the administrator identity, Android/Flet
+  behavior, legal details, and Google Play disclosures are verified.
 
 ## 6. Recommended project structure
 

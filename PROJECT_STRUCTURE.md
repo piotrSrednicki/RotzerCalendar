@@ -15,6 +15,7 @@ RotzerCalendar/
 ├── IMPLEMENTATION_PLAN.md             # Implementation roadmap and current status
 ├── Makefile                           # Development and dependency-management commands
 ├── README.md                          # User-facing app overview and usage
+├── PRIVACY_POLICY.md                  # Unpublished privacy policy draft and release checklist
 ├── PROJECT_SPEC.md                    # Product and software requirements specification
 ├── PROJECT_STRUCTURE.md               # Current repository layout
 ├── ROTZER_METHOD.md                   # Rötzer terminology and calculation reference

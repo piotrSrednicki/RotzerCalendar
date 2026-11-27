@@ -3,8 +3,9 @@
 > **Status: In progress.** Validated cycle/observation models, Google Drive JSON
 > storage, a Polish Flet UI, historical editing, cycle history/comparison, and
 > PNG/PDF exports, and Drive-backed measurement defaults are implemented.
-> Android OAuth, method calculations, reminders, privacy/compliance, and release
-> validation remain incomplete.
+> Android OAuth, method calculations, reminders, final privacy/compliance
+> verification, and release validation remain incomplete. A privacy-policy draft
+> exists but is not publishable yet.
 
 ## Required project-file deliverable
 

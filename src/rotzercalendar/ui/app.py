@@ -744,8 +744,9 @@ class RotzerCalendarApp:
                                 color=_MUTED,
                             ),
                             ft.Text(
-                                "Publikowana polityka prywatności wymaga "
-                                "przygotowania przed wydaniem.",
+                                "Polityka prywatności jest wersją roboczą i nie "
+                                "została opublikowana. Gotowa polityka będzie "
+                                "dostępna przed wydaniem aplikacji.",
                                 color=_MUTED,
                             ),
                         ]

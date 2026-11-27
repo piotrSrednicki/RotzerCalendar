@@ -108,7 +108,9 @@ Use grouped cards in this order:
    scheduling is implemented, show an unavailable state; do not show an
    interactive toggle or imply that a reminder is scheduled.
 4. **Eksport:** Export an individual cycle chart or all charts as PNG or PDF.
-5. **Informacje:** Method reference, medical disclaimer, and privacy policy.
+5. **Informacje:** Method reference, medical disclaimer, and privacy-policy
+   status. Show a link only after a public policy URL has been published; do not
+   present a project-documentation draft as the user-facing policy.
 
 Do not include a theme selector. If Drive is disconnected, show a prominent status and explain that saved data requires reconnecting to Google Drive.
 

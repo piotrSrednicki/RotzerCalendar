@@ -52,7 +52,7 @@ generate medical or fertility advice from unverified material.
 | Observation entry and editable charts | Partial | Daily observation forms, historical upsert, cycle rollover, and charts; no method rows or rule assistance. |
 | Cycle history and comparison | Partial | History, 2–3 cycle selection, day/peak alignment, and overlays; no computed comparison metrics. |
 | Settings, reminders, and exports | Partial | Measurement defaults persist in Drive and prefill entry; PNG/PDF exports are uploaded to Drive. Android reminders and complete account/settings workflows remain. |
-| Privacy, compliance, and release readiness | Not started | Privacy policy, Play requirements review, Android build/device testing, and release validation remain. |
+| Privacy, compliance, and release readiness | Partial | An unpublished privacy-policy draft and verification checklist exist; administrator/legal details, public hosting, Play requirements, Android build/device testing, and release validation remain. |
 
 ### 1. Foundation and product contracts
 
@@ -131,6 +131,9 @@ generate medical or fertility advice from unverified material.
 
 - Prepare a privacy policy consistent with Drive-only storage, OAuth scopes,
   export behavior, and no developer-server storage.
+- Complete the draft in `PRIVACY_POLICY.md` only after verifying the shipped
+  OAuth, Flet/Android storage, logging, deletion, and data-disclosure behavior;
+  add the administrator's identity and publish a stable public URL.
 - Verify current Play Console health-app declarations, target SDK/API
   requirements, and account/testing requirements at release time.
 - Build and smoke-test the Android App Bundle; verify onboarding,

@@ -4,6 +4,9 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Add an unpublished Polish privacy-policy draft describing Drive storage,
+  sensitive observation categories, user deletion controls, and release
+  verification requirements; link it from the project documentation.
 - Add versioned Drive-backed preferences for default measurement time and site,
   prefill new observations from those settings, and clearly label Android
   reminders as unavailable until native scheduling is implemented.

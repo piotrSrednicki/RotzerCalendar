@@ -15,6 +15,8 @@ also remain incomplete; do not ship a Google OAuth client secret in an APK.
 See [PROJECT_SPEC.md](PROJECT_SPEC.md) for product requirements,
 [UI_DESIGN.md](UI_DESIGN.md) for the interface, and
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for implementation status.
+[PRIVACY_POLICY.md](PRIVACY_POLICY.md) is a draft only and is not a published
+user-facing policy.
 
 ## Run locally
 
