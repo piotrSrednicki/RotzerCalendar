@@ -4,11 +4,12 @@ version = "0.1.0"
 description = "A Flet app for tracking Rötzer method observations"
 readme = "README.md"
 authors = [
-    { name = "Piotr Średnicki", email = "peter.sr.programmer@gmail.com" }
+    { name = "Piotr Średnicki-Święcki", email = "peter.sr.programmer@gmail.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
     "flet[all]>=0.28.3",
+    "loguru>=0.8.0",
 ]
 
 [project.scripts]
@@ -17,3 +18,20 @@ rotzercalendar = "rotzercalendar:run"
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pydoclint[flake8]>=0.12.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
