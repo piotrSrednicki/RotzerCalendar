@@ -49,7 +49,7 @@ install-pre-commit:
 run:
 	uv run flet run main.py
 
-test:
+run-tests:
 	uv run pytest
 
 run-pytest-cov:
