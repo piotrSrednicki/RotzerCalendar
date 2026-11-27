@@ -4,6 +4,11 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Move method-specific Rötzer terminology, observations, and calculation
+  conventions to ROTZER_METHOD.md and link it from the project specification.
+- Move the recommended project structure to PROJECT_STRUCTURE.md and link it
+  from PROJECT_SPEC.md.
+- Rename SRS.md to PROJECT_SPEC.md.
 - Update SRS to allow editing historical cycles and observations, use only a
   light theme, and include all tracked repository files in the recommended
   project structure.
@@ -11,6 +16,11 @@ Notable changes to this project are documented here.
   structure.
 - Make the recommended test directories mirror the application models,
   services, and UI structure.
+- Add shared UI and UX requirements to the project specification.
+- Add detailed page-by-page interface and interaction specifications in
+  UI_DESIGN.md and link them from the SRS.
+- Move chart presentation and interaction requirements from PROJECT_SPEC.md to
+  UI_DESIGN.md.
 - Update SRS project structure to include the single sans-serif font file.
 - Update SRS to require Google Drive as the only persistent data store and remove
   local database and offline-operation requirements.

@@ -1,0 +1,2 @@
+- Dodać do repo dokumenty z wiedzą na temat metody rotzera, zdecydować w jakim formacie powinny być (np. dokument co dostaliśmy od babki) jako późniejszy input dla chatbota AI w aplikacji
+- 
