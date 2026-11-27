@@ -1,0 +1,23 @@
+import flet as ft
+import pytest
+
+import rotzercalendar
+
+
+def test_run_loads_local_environment_before_starting_flet(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+    run_options: dict[str, object] = {}
+
+    def fake_run(*_args: object, **kwargs: object) -> None:
+        events.append("flet")
+        run_options.update(kwargs)
+
+    monkeypatch.setattr(rotzercalendar, "load_dotenv", lambda: events.append("dotenv"))
+    monkeypatch.setattr(ft, "run", fake_run)
+
+    rotzercalendar.run()
+
+    assert events == ["dotenv", "flet"]
+    assert run_options == {"port": 8550, "view": ft.AppView.WEB_BROWSER}

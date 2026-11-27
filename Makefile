@@ -47,7 +47,7 @@ install-pre-commit:
 	uv run pre-commit install --hook-type pre-push
 
 run:
-	uv run flet run main.py
+	uv run flet run --web --port 8550 main.py
 
 run-tests:
 	uv run pytest

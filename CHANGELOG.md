@@ -4,10 +4,20 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Start the local app in Flet web-browser mode on the fixed OAuth callback port
+  so the callback transport is available; native desktop mode raised
+  `NotImplementedError` on login.
+- Use Flet's browser OAuth flow and show OAuth startup errors in the app instead
+  of hiding them behind a generic prompt.
+- Load local desktop OAuth settings from an ignored `.env` file when starting
+  with `make run`, and document the setup steps.
 - Add an Android Flutter plugin and Python bridge for native Google Drive
   authorization, using only the `drive.file` scope and no packaged client secret.
 - Route Android sign-in and token refresh through the native authorization
   plugin; retain Flet OAuth only for local desktop development.
+- Show Android-specific Drive authorization instructions during onboarding
+  instead of incorrectly asking Android users to configure a desktop OAuth
+  client secret.
 - Record Android build validation as blocked before compilation because the
   automatic JDK download failed certificate verification; do not bypass TLS.
 - Document the Android OAuth decision: replace the secret-requiring Flet Google

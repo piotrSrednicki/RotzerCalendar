@@ -27,6 +27,8 @@ class FakePage:
         self.padding = 0
         self.locale_configuration: ft.LocaleConfiguration | None = None
         self.platform = ft.PagePlatform.WINDOWS
+        self.login_error: RuntimeError | None = None
+        self.login_called = False
 
     def add(self, *controls: ft.Control) -> None:
         self.controls.extend(controls)
@@ -43,6 +45,15 @@ class FakePage:
     def pop_dialog(self) -> None:
         self.dialog = None
 
+    async def login(
+        self,
+        provider: object,
+        scope: list[str],
+    ) -> None:
+        self.login_called = True
+        if self.login_error is not None:
+            raise self.login_error
+
 
 def test_app_renders_drive_onboarding_without_oauth_config(
     monkeypatch: pytest.MonkeyPatch,
@@ -55,6 +66,78 @@ def test_app_renders_drive_onboarding_without_oauth_config(
 
     assert len(page.controls) == 1
     assert isinstance(page.controls[0], ft.Container)
+
+    welcome_column = page.controls[0].content
+    setup_message = welcome_column.controls[5]
+    assert isinstance(setup_message, ft.Text)
+    assert ".env" in setup_message.value
+    assert "DEVELOPMENT.md" in setup_message.value
+
+
+def test_desktop_sign_in_without_oauth_config_explains_local_setup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.disclaimer_accepted = True
+
+    asyncio.run(app._on_sign_in(cast(Event[ft.Button], None)))
+
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert ".env.example" in page.dialog.content.value
+    assert "make run" in page.dialog.content.value
+
+
+def test_desktop_sign_in_starts_google_authorization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.disclaimer_accepted = True
+
+    asyncio.run(app._on_sign_in(cast(Event[ft.Button], None)))
+
+    assert page.login_called
+    assert page.dialog is None
+
+
+def test_desktop_sign_in_shows_oauth_start_error_details(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
+    page = FakePage()
+    page.login_error = RuntimeError("authorization service unavailable")
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.disclaimer_accepted = True
+
+    asyncio.run(app._on_sign_in(cast(Event[ft.Button], None)))
+
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "authorization service unavailable" in page.dialog.content.value
+
+
+def test_android_onboarding_does_not_request_oauth_client_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
+    page = FakePage()
+    page.platform = ft.PagePlatform.ANDROID
+
+    RotzerCalendarApp(cast(ft.Page, page))
+
+    welcome_column = page.controls[0].content
+    setup_message = welcome_column.controls[5]
+    assert isinstance(setup_message, ft.Text)
+    assert "zgoda na dostęp do Google Drive" in setup_message.value
+    assert "GOOGLE_OAUTH_CLIENT_SECRET" not in setup_message.value
 
 
 def test_app_renders_chart_and_comparison_views() -> None:

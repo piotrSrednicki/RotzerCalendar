@@ -228,14 +228,22 @@ class RotzerCalendarApp:
             on_click=self._on_sign_in,
             disabled=self.loading,
         )
-        setup_message = (
-            "Logowanie Google wymaga konfiguracji OAuth. Ustaw "
-            "GOOGLE_OAUTH_CLIENT_ID i GOOGLE_OAUTH_CLIENT_SECRET dla środowiska "
-            "testowego."
-            if self.provider is None
-            else "Połączenie z internetem i Google Drive jest wymagane, aby "
-            "odczytywać i zapisywać dane."
-        )
+        if self.page.platform == ft.PagePlatform.ANDROID:
+            setup_message = (
+                "Połączenie z internetem i zgoda na dostęp do Google Drive są "
+                "wymagane, aby odczytywać i zapisywać dane."
+            )
+        elif self.provider is None:
+            setup_message = (
+                "Aby zalogować się na komputerze, skonfiguruj lokalny plik .env "
+                "zgodnie z DEVELOPMENT.md (GOOGLE_OAUTH_CLIENT_ID i "
+                "GOOGLE_OAUTH_CLIENT_SECRET)."
+            )
+        else:
+            setup_message = (
+                "Połączenie z internetem i Google Drive jest wymagane, aby "
+                "odczytywać i zapisywać dane."
+            )
         return ft.Container(
             expand=True,
             bgcolor=_BACKGROUND,
@@ -1191,8 +1199,9 @@ class RotzerCalendarApp:
             return
         if self.provider is None:
             self._show_message(
-                "Brak konfiguracji OAuth. Nie umieszczaj sekretu OAuth w publicznym "
-                "pakiecie Android."
+                "Brak konfiguracji OAuth dla komputera. Skopiuj .env.example do "
+                ".env, uzupełnij dane OAuth z Google Cloud i uruchom ponownie "
+                "make run. Nie umieszczaj sekretu w aplikacji Android."
             )
             return
         self.loading = True
@@ -1202,13 +1211,13 @@ class RotzerCalendarApp:
                 self.provider,
                 scope=["https://www.googleapis.com/auth/drive.file"],
             )
-        except RuntimeError as error:
+        except (OSError, RuntimeError) as error:
             logger.exception("Could not start Google OAuth: {}", error)
             self.loading = False
-            self._show_message(
-                "Nie można rozpocząć logowania Google. Spróbuj ponownie."
-            )
             self._render()
+            self._show_message(
+                f"Nie można rozpocząć logowania Google. Szczegóły: {error}"
+            )
 
     def _on_disclaimer_change(self, event: Event[ft.Checkbox]) -> None:
         self.disclaimer_accepted = bool(event.control.value)

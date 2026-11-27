@@ -7,4 +7,4 @@
 - Przygotować deklarację Health apps (Period Tracking), formularz Data safety i pozostałe wymagane deklaracje na podstawie zachowania wydania oraz wszystkich SDK.
 - Zweryfikować target API 36+ w zbudowanym pakiecie Android; spełnić wymagania testów zamkniętych, jeśli dotyczą konta deweloperskiego.
 
-- Jeśli nie jest możliwe sensowne zrobienie połączenia z google drive, zrezygnować z pomysłu i przejść na local db albo jakieś inne rozwiązanie zdalne, do przemyślenia
+- (tylko dla ludzi, AI nie dotyka) Jeśli nie jest możliwe sensowne zrobienie połączenia z google drive, zrezygnować z pomysłu i przejść na local db albo jakieś inne rozwiązanie zdalne, do przemyślenia

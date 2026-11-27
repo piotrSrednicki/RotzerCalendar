@@ -1,4 +1,5 @@
 import flet as ft
+from dotenv import load_dotenv
 
 from rotzercalendar.ui.app import main as create_app
 
@@ -9,5 +10,6 @@ def main(page: ft.Page) -> None:
 
 
 def run() -> None:
-    """Start Flet with the stable OAuth callback port."""
-    ft.run(main, port=8550)
+    """Load local configuration and start the web app with its OAuth callback."""
+    load_dotenv()
+    ft.run(main, port=8550, view=ft.AppView.WEB_BROWSER)

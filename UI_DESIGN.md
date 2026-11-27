@@ -26,7 +26,7 @@ Highlight the active destination with both icon and label. Keep page content cen
 
 Show this screen before the user reaches cycle data. Keep the introduction short: explain that the app helps record observations and view cycle charts. Show the medical disclaimer in a readable card and require acknowledgement before continuing.
 
-Use one prominent action: **Zaloguj przez Google i połącz Dysk**. Beneath it, explain that an internet connection and Google Drive access are required to read and save data. While connecting, show progress and prevent duplicate submissions. On failure, explain that the account was not connected and offer retry. On success, confirm the connection and proceed to the chart.
+Use one prominent action: **Zaloguj przez Google i połącz Dysk**. Beneath it, explain that an internet connection and Google Drive access are required to read and save data. On Android, request Drive authorization through the native Google authorization flow; do not ask for OAuth client secrets. For desktop development, explain the separate local OAuth configuration only when it is missing. While connecting, show progress and prevent duplicate submissions. On failure, explain that the account was not connected and offer retry. On success, confirm the connection and proceed to the chart.
 
 If Drive has no app folder yet, explain that the app will create it. If an existing folder is found, indicate that data is being restored before showing the user's cycles.
 

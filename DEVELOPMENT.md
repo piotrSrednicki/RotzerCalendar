@@ -44,10 +44,20 @@ files.
 
 The Drive client accepts an OAuth access token and requests the `drive.file`
 scope. For local desktop development only, Flet's Google OAuth provider can be
-configured with
-`GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the process
-environment. `GOOGLE_OAUTH_REDIRECT_URL` is optional and defaults to
-`http://localhost:8550/oauth_callback`.
+configured in a root `.env` file. Copy `.env.example` to `.env`, enter the
+OAuth client ID and secret for a Google Cloud **Web application** OAuth client,
+then run `make run`. The app loads `.env` automatically; do not commit it.
+Register `http://localhost:8550/oauth_callback` as an authorized redirect URI
+for that client. `GOOGLE_OAUTH_REDIRECT_URL` is optional and defaults to that
+same URI. On desktop, Google authorization opens in the system browser and
+returns to the running Flet app. If startup fails, the app dialog includes the
+underlying error details.
+
+OAuth requires Flet's web-server transport. The project's `make run` entry point
+starts a browser app on port `8550`; the fixed port is required to match the
+registered OAuth redirect URI. Do not remove `--web` or `--port 8550` from the
+Make target, or switch the app to the native desktop `FLET_APP` view, whose
+local connection does not implement OAuth callbacks.
 
 This Flet OAuth provider requires a client secret and is not a safe Android
 release flow. Never embed or package the secret in the Android app. Android

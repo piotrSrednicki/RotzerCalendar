@@ -1731,6 +1731,7 @@ dependencies = [
     { name = "flet", extra = ["all"] },
     { name = "loguru" },
     { name = "pillow" },
+    { name = "python-dotenv" },
     { name = "reportlab" },
 ]
 
@@ -1750,6 +1751,7 @@ requires-dist = [
     { name = "flet", extras = ["all"], specifier = ">=0.28.3" },
     { name = "loguru", specifier = ">=0.8.0" },
     { name = "pillow", specifier = ">=13.0.0" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "reportlab", specifier = ">=5.1.2" },
 ]
 
