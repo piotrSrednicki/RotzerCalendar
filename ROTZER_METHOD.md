@@ -5,6 +5,13 @@ classifications, and calculation rules referenced by the app requirements. It is
 a product reference, not medical advice or a substitute for instruction from a
 qualified fertility-awareness educator.
 
+## Scope and terminology
+
+The app's product name may refer to this method, but its observation
+classifications and derived chart data follow the reference conventions in this
+document. User-facing Polish labels and abbreviations are included alongside
+their descriptions.
+
 ## Cycle definition
 
 - A new cycle begins on the first day of menstrual bleeding.
@@ -14,8 +21,14 @@ qualified fertility-awareness educator.
 
 ### Basal body temperature
 
-Record temperature, measurement time, and measurement site. Disturbed readings
-should be marked and excluded from thermal-shift calculations.
+Record temperature, measurement time, and measurement site. Measurement sites:
+
+- Mouth (`usta`)
+- Vagina (`pochwa`)
+- Rectum (`odbyt`)
+
+Disturbed readings should be marked and excluded from thermal-shift
+calculations.
 
 Suggested disturbance tags:
 
@@ -84,10 +97,18 @@ The chart may record these additional indicators:
 - Intercourse (`Współżycie`, `S`)
 - LH test (`Test LH`, positive / negative)
 
+### Cycle metrics
+
+The app tracks cycle start date, end date, total length, and notes. Method-based
+metrics include luteal-phase length, mucus peak day, temperature-shift day,
+pre-ovulatory phase length, and post-ovulatory phase length.
+
 ## Chart and calculation conventions
 
 - A traditional Rötzer observation chart aligns cycle day, calendar date, and
   measurement time with the temperature curve and observation rows.
+- Chart observation rows include temperature, bleeding, mucus sensation and
+  quality, mucus peak, cervix characteristics, and notes.
 - The temperature curve uses 0.05 °C grid lines. The default chart viewport is
   36.0 °C–37.5 °C with automatic scaling.
 - The cover line (`Linia podstawowa`) is based on the six undisturbed
@@ -98,6 +119,10 @@ The chart may record these additional indicators:
   according to the specified Rötzer rules.
 - The Döring / calculation rule uses the shortest cycle among the last 12
   cycles for historical statistics.
+- Cycle comparisons may align observations by cycle day (`Dzień cyklu 1..N`) or
+  by mucus peak day (`Dzień szczytu = Dzień 0`). Comparison metrics include
+  cycle length, pre-ovulatory phase length, cover-line temperature, and
+  post-ovulatory phase length.
 
 These method-derived results are non-diagnostic. The app must present them as
 rule assistance and must not describe them as medical diagnoses or guarantees.

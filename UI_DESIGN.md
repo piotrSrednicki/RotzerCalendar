@@ -38,12 +38,12 @@ Order the page from quick status to detailed history:
 2. Current cycle number and cycle day, with a shortcut to cycle history.
 3. A prominent temperature card with today's value, time, measurement site, and disturbance status.
 4. A compact, horizontally scrollable temperature chart with cycle-day and date labels.
-5. A readable legend and aligned observation rows for bleeding, mucus, and cervix.
+5. A readable legend and aligned method-specific observation rows.
 6. A summary of today's observation and a clear **Dodaj obserwację** action.
 
-Use a sage temperature curve on a warm-white chart surface with thin, low-contrast 0.05 °C grid lines. Default the viewport to 36.0 °C–37.5 °C and scale automatically when readings require it. Display disturbed readings as hollow markers and include a visible disturbance label. Do not rely on the marker color alone. Tapping any chart day opens its observation, whether current or historical. The add action opens the entry form for today.
+Use a sage temperature curve on a warm-white chart surface with thin, low-contrast grid lines. Apply the chart scale and temperature intervals defined in [ROTZER_METHOD.md](ROTZER_METHOD.md), with automatic scaling when readings require it. Display disturbed readings as hollow markers and include a visible disturbance label. Do not rely on the marker color alone. Tapping any chart day opens its observation, whether current or historical. The add action opens the entry form for today.
 
-The chart's top rows display cycle day, calendar date, and measurement time. Below the temperature plot, align observation rows for bleeding, mucus sensation and quality, mucus peak, cervix indicators, and notes. Keep labels readable while scrolling horizontally. Calculate or allow adjustment of the cover line according to [ROTZER_METHOD.md](ROTZER_METHOD.md).
+The chart's top rows display cycle day, calendar date, and measurement time. Below the temperature plot, align method-specific observation rows according to [ROTZER_METHOD.md](ROTZER_METHOD.md). Keep labels readable while scrolling horizontally. Calculate or allow adjustment of the cover line according to that reference.
 
 Use the chart as the primary route into observation editing: selecting any day opens its saved observation, while the add action creates an entry for the current day. The full-screen chart and historical cycle chart must use the same markers, labels, and interaction behavior.
 
@@ -51,9 +51,11 @@ Use the chart as the primary route into observation editing: selecting any day o
 
 The full chart expands the current chart to show the complete cycle. Keep the selected cycle and date range visible in the header, and provide a control to switch cycles without returning to the history page.
 
-Align chart rows by cycle day: temperature, bleeding, mucus sensation and quality, mucus peak, cervix indicators, and notes. Make chart labels legible while scrolling horizontally. Tapping a day opens the corresponding editable observation.
+Align method-specific chart rows by cycle day according to [ROTZER_METHOD.md](ROTZER_METHOD.md). Make chart labels legible while scrolling horizontally. Tapping a day opens the corresponding editable observation.
 
-For a selected cycle, show a compact summary of cycle length, mucus peak day, temperature-shift day, and luteal-phase length above the chart. Distinguish user-entered values from calculated results, and label unavailable results clearly.
+For a selected cycle, show a compact summary of cycle and method-derived metrics defined in [ROTZER_METHOD.md](ROTZER_METHOD.md). Distinguish user-entered values from calculated results, and label unavailable results clearly.
+
+Provide visible, non-diagnostic rule assistance on the chart. Highlight the relevant temperature observations and show the result or next step according to [ROTZER_METHOD.md](ROTZER_METHOD.md). Present historical rule-based statistics using the same reference. Explain that these are informational observations, not diagnoses or guarantees.
 
 ## Observation entry and editing
 
@@ -64,12 +66,10 @@ Organize the form in this order:
 1. Selected observation date.
 2. Basal temperature, with a large numeric value and `−` / `+` steppers in 0.05 °C increments.
 3. Measurement time and site.
-4. Menstruation / bleeding options.
-5. Mucus sensation and quality.
-6. Cervix characteristics, grouped as an optional/advanced section.
-7. Secondary indicators and disturbance tags.
-8. Optional free-text notes.
-9. A prominent **Zapisz obserwację** action.
+4. Method-defined observation choices from [ROTZER_METHOD.md](ROTZER_METHOD.md).
+5. Optional/advanced method-defined observations.
+6. Optional free-text notes.
+7. A prominent **Zapisz obserwację** action.
 
 Use segmented controls and chips for predefined choices. Avoid requiring text entry for common daily observations. Clearly identify selected options and preserve all existing values when editing.
 
@@ -81,13 +81,9 @@ After save, confirm whether Drive accepted the update and refresh the affected c
 
 ## Cykle — history
 
-Place aggregate statistics above the chronological cycle list. The summary can show average cycle length and the recent range. Each cycle card should include:
+Place aggregate statistics above the chronological cycle list. The summary can show average cycle length and the recent range. Each cycle card should show cycle dates and method-based metrics defined in [ROTZER_METHOD.md](ROTZER_METHOD.md):
 
-- Cycle number and date range.
-- Current/completed status and cycle duration.
-- Mucus peak day.
-- Temperature-shift day.
-- Luteal-phase length.
+- Cycle number and current/completed status.
 
 Selecting a card opens that cycle's detail chart. Older cycles and their observations must be editable directly from their detail view. Provide simple filters or sorting only when they help users locate a cycle; keep the unfiltered chronological list as the default.
 
@@ -95,9 +91,9 @@ For an empty history, explain that the first cycle can be started by adding an o
 
 ## Porównaj — cycle comparison
 
-Place cycle selection before the graph. Allow selection of two or three cycles and show each selection as a removable chip. Offer a two-option alignment control: **Dzień cyklu** or **Szczyt śluzu**.
+Place cycle selection before the graph. Allow selection of two or three cycles and show each selection as a removable chip. Offer alignment choices according to [ROTZER_METHOD.md](ROTZER_METHOD.md).
 
-Show the overlaid temperature graph below the controls. Keep the cycle legend near the graph and use consistent, distinct line styles or markers as well as color. Below it, show a compact comparison table for cycle length, pre-ovulatory phase, cover-line temperature, mucus peak, and post-ovulatory phase.
+Show the overlaid temperature graph below the controls. Keep the cycle legend near the graph and use consistent, distinct line styles or markers as well as color. Below it, show the method-defined comparison metrics.
 
 If required data is missing from a selected cycle, keep the cycle visible and explain which value cannot be compared. Do not invent values or silently omit a selected cycle.
 
@@ -109,7 +105,7 @@ Use grouped cards in this order:
 2. **Pomiary:** Default measurement time and measurement site.
 3. **Przypomnienia:** Daily reminder status and time.
 4. **Eksport:** Export an individual cycle chart or all charts as PNG or PDF.
-5. **Informacje:** Rötzer method information, medical disclaimer, and privacy policy.
+5. **Informacje:** Method reference, medical disclaimer, and privacy policy.
 
 Do not include a theme selector. If Drive is disconnected, show a prominent status and explain that saved data requires reconnecting to Google Drive.
 
