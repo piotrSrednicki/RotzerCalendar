@@ -1,0 +1,343 @@
+"""Google Drive API access and versioned cycle storage."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
+
+from rotzercalendar.models.cycle import Cycle
+
+API_BASE = "https://www.googleapis.com/drive/v3"
+UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
+FOLDER_NAME = "Karta_Rotzera_NPR"
+INDEX_NAME = "index.json"
+_FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
+_JSON_MIME_TYPE = "application/json"
+_HTTP_NOT_FOUND = 404
+
+Transport = Callable[[str, str, dict[str, str], bytes | None, float], bytes]
+
+
+class DriveStorageError(RuntimeError):
+    """A user-actionable Google Drive storage failure."""
+
+
+class GoogleDriveClient:
+    """Small Drive v3 client using an OAuth access token per request."""
+
+    def __init__(
+        self, access_token: str, transport: Transport | None = None, timeout: float = 20
+    ) -> None:
+        if not access_token:
+            raise ValueError("A Google Drive access token is required")
+        self._access_token = access_token
+        self._transport = transport or _http_transport
+        self._timeout = timeout
+
+    def set_access_token(self, access_token: str) -> None:
+        """Replace an expired token with the latest token supplied by OAuth."""
+        if not access_token:
+            raise ValueError("A Google Drive access token is required")
+        self._access_token = access_token
+
+    def list_files(self, query: str, fields: str) -> list[dict[str, object]]:
+        page_token: str | None = None
+        files: list[dict[str, object]] = []
+        while True:
+            params = {
+                "q": query,
+                "fields": f"nextPageToken,files({fields})",
+                "pageSize": "1000",
+                "spaces": "drive",
+            }
+            if page_token:
+                params["pageToken"] = page_token
+            result = self._request("GET", f"{API_BASE}/files?{urlencode(params)}")
+            page_files = result.get("files")
+            if not isinstance(page_files, list):
+                raise DriveStorageError("Google Drive returned an invalid file list")
+            files.extend(item for item in page_files if isinstance(item, dict))
+            next_token = result.get("nextPageToken")
+            if not isinstance(next_token, str):
+                return files
+            page_token = next_token
+
+    def download(self, file_id: str) -> bytes:
+        url = f"{API_BASE}/files/{quote(file_id, safe='')}?alt=media"
+        return self._request_bytes("GET", url)
+
+    def create_file(
+        self,
+        name: str,
+        mime_type: str,
+        content: bytes | None = None,
+        parent_id: str | None = None,
+    ) -> dict[str, object]:
+        metadata: dict[str, object] = {"name": name, "mimeType": mime_type}
+        if parent_id is not None:
+            metadata["parents"] = [parent_id]
+        if content is None:
+            return self._request(
+                "POST",
+                f"{API_BASE}/files",
+                json_body=metadata,
+            )
+        boundary = f"rotzercalendar-{uuid.uuid4().hex}"
+        body = (
+            (
+                f"--{boundary}\r\n"
+                "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+                f"{json.dumps(metadata, ensure_ascii=False)}\r\n"
+                f"--{boundary}\r\n"
+                f"Content-Type: {mime_type}\r\n\r\n"
+            ).encode("utf-8")
+            + content
+            + f"\r\n--{boundary}--".encode("ascii")
+        )
+        return self._request(
+            "POST",
+            f"{UPLOAD_BASE}/files?uploadType=multipart",
+            body=body,
+            content_type=f"multipart/related; boundary={boundary}",
+        )
+
+    def update_file(self, file_id: str, content: bytes) -> dict[str, object]:
+        return self._request(
+            "PATCH",
+            f"{UPLOAD_BASE}/files/{quote(file_id, safe='')}?uploadType=media",
+            body=content,
+            content_type=_JSON_MIME_TYPE,
+        )
+
+    def _request(
+        self,
+        method: str,
+        url: str,
+        json_body: dict[str, object] | None = None,
+        body: bytes | None = None,
+        content_type: str = "application/json",
+    ) -> dict[str, object]:
+        if json_body is not None:
+            body = json.dumps(json_body, ensure_ascii=False).encode("utf-8")
+        response = self._request_bytes(method, url, body, content_type)
+        try:
+            result = json.loads(response)
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise DriveStorageError("Google Drive returned invalid JSON") from error
+        if not isinstance(result, dict):
+            raise DriveStorageError("Google Drive returned an unexpected response")
+        return result
+
+    def _request_bytes(
+        self,
+        method: str,
+        url: str,
+        body: bytes | None = None,
+        content_type: str = _JSON_MIME_TYPE,
+    ) -> bytes:
+        headers = {
+            "Authorization": f"Bearer {self._access_token}",
+            "Accept": "application/json",
+            "Content-Type": content_type,
+        }
+        try:
+            return self._transport(method, url, headers, body, self._timeout)
+        except HTTPError as error:
+            if error.code in (401, 403):
+                raise DriveStorageError(
+                    "Google Drive authorization failed. Reconnect your Google account "
+                    "and check Drive permissions."
+                ) from error
+            if error.code == _HTTP_NOT_FOUND:
+                raise DriveStorageError(
+                    "A file required by the app was not found in Google Drive."
+                ) from error
+            raise DriveStorageError(
+                f"Google Drive request failed (HTTP {error.code}). Please retry."
+            ) from error
+        except (TimeoutError, URLError, OSError) as error:
+            raise DriveStorageError(
+                "Google Drive could not be reached. Check your internet connection "
+                "and retry."
+            ) from error
+
+
+@dataclass(slots=True)
+class GoogleDriveStorage:
+    """Persist cycle JSON and a lightweight index in the user's Drive folder."""
+
+    client: GoogleDriveClient
+    _folder_id: str | None = field(default=None, init=False)
+    _index_id: str | None = field(default=None, init=False)
+
+    def __post_init__(self) -> None:
+        self._folder_id = None
+        self._index_id = None
+
+    def list_cycles(self) -> list[Cycle]:
+        folder_id = self._ensure_folder()
+        index = self._get_index(folder_id)
+        indexed_cycles = index["cycles"]
+        if not isinstance(indexed_cycles, list):
+            raise DriveStorageError("The Drive index contains invalid cycle data")
+        cycles: list[Cycle] = []
+        for item in indexed_cycles:
+            if not isinstance(item, dict):
+                raise DriveStorageError(
+                    "The Drive index contains an invalid cycle entry"
+                )
+            cycle_id = item.get("cycle_id")
+            file_id = item.get("file_id")
+            if not isinstance(cycle_id, str) or not isinstance(file_id, str):
+                raise DriveStorageError(
+                    "The Drive index contains an invalid cycle entry"
+                )
+            try:
+                cycle = Cycle.from_json(self.client.download(file_id).decode("utf-8"))
+            except ValueError as error:
+                raise DriveStorageError(
+                    f"Cycle {cycle_id} contains invalid or unsupported data."
+                ) from error
+            if cycle.cycle_id != cycle_id:
+                raise DriveStorageError(
+                    f"Cycle {cycle_id} does not match its Drive index entry."
+                )
+            cycles.append(cycle)
+        return sorted(cycles, key=lambda cycle: cycle.start_date)
+
+    def save_cycle(self, cycle: Cycle) -> None:
+        folder_id = self._ensure_folder()
+        index = self._get_index(folder_id)
+        indexed_cycles = index["cycles"]
+        if not isinstance(indexed_cycles, list):
+            raise DriveStorageError("The Drive index contains invalid cycle data")
+        file_name = f"cycle_{cycle.cycle_id}.json"
+        existing = next(
+            (
+                item
+                for item in indexed_cycles
+                if isinstance(item, dict) and item.get("cycle_id") == cycle.cycle_id
+            ),
+            None,
+        )
+        if existing is not None:
+            file_id = existing.get("file_id")
+            if not isinstance(file_id, str):
+                raise DriveStorageError("The Drive index contains an invalid file ID")
+            self.client.update_file(file_id, cycle.to_json().encode("utf-8"))
+        else:
+            created = self.client.create_file(
+                file_name,
+                _JSON_MIME_TYPE,
+                cycle.to_json().encode("utf-8"),
+                folder_id,
+            )
+            file_id = created.get("id")
+            if not isinstance(file_id, str):
+                raise DriveStorageError("Google Drive did not return the cycle file ID")
+            indexed_cycles.append(
+                {
+                    "cycle_id": cycle.cycle_id,
+                    "file_id": file_id,
+                    "start_date": cycle.start_date.isoformat(),
+                }
+            )
+        self._save_index(folder_id, index)
+
+    def save_export(self, filename: str, mime_type: str, content: bytes) -> None:
+        """Upload an export into the app's Drive folder."""
+        self.client.create_file(filename, mime_type, content, self._ensure_folder())
+
+    def _ensure_folder(self) -> str:
+        if self._folder_id is not None:
+            return self._folder_id
+        files = self.client.list_files(
+            "name = 'Karta_Rotzera_NPR' and "
+            "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+            "id,name",
+        )
+        if files:
+            folder_id = files[0].get("id")
+            if not isinstance(folder_id, str):
+                raise DriveStorageError("Google Drive returned an invalid folder ID")
+            self._folder_id = folder_id
+            return folder_id
+        created = self.client.create_file(FOLDER_NAME, _FOLDER_MIME_TYPE)
+        folder_id = created.get("id")
+        if not isinstance(folder_id, str):
+            raise DriveStorageError("Google Drive did not return the app folder ID")
+        self._folder_id = folder_id
+        return folder_id
+
+    def _get_index(self, folder_id: str) -> dict[str, object]:
+        if self._index_id is not None:
+            content = self.client.download(self._index_id)
+            return _parse_index(content)
+        files = self.client.list_files(
+            f"'{folder_id}' in parents and name = 'index.json' and trashed = false",
+            "id,name",
+        )
+        if not files:
+            index: dict[str, object] = {"schema_version": 1, "cycles": []}
+            created = self.client.create_file(
+                INDEX_NAME,
+                _JSON_MIME_TYPE,
+                _encode_index(index),
+                folder_id,
+            )
+            index_id = created.get("id")
+            if not isinstance(index_id, str):
+                raise DriveStorageError("Google Drive did not return the index file ID")
+            self._index_id = index_id
+            return index
+        index_id = files[0].get("id")
+        if not isinstance(index_id, str):
+            raise DriveStorageError("Google Drive returned an invalid index file ID")
+        self._index_id = index_id
+        return _parse_index(self.client.download(index_id))
+
+    def _save_index(self, folder_id: str, index: dict[str, object]) -> None:
+        if self._index_id is None:
+            self._get_index(folder_id)
+        if self._index_id is None:
+            raise DriveStorageError("The Drive index could not be initialized")
+        self.client.update_file(self._index_id, _encode_index(index))
+
+
+def _parse_index(content: bytes) -> dict[str, object]:
+    try:
+        index = json.loads(content)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise DriveStorageError(
+            "The Google Drive index is unreadable. No data was changed."
+        ) from error
+    if (
+        not isinstance(index, dict)
+        or index.get("schema_version") != 1
+        or not isinstance(index.get("cycles"), list)
+    ):
+        raise DriveStorageError(
+            "The Google Drive index has an unsupported format. No data was changed."
+        )
+    return index
+
+
+def _encode_index(index: dict[str, object]) -> bytes:
+    return json.dumps(index, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _http_transport(
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    body: bytes | None,
+    timeout: float,
+) -> bytes:
+    request = Request(url, data=body, headers=headers, method=method)
+    with urlopen(request, timeout=timeout) as response:
+        return response.read()

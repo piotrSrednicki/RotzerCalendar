@@ -1,0 +1,393 @@
+"""Validated, versioned cycle and daily-observation data models."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import date, datetime, time
+from decimal import Decimal, InvalidOperation
+from enum import StrEnum
+from typing import TypeVar
+
+_MAX_TEMPERATURE_DECIMAL_PLACES = 2
+
+
+class Bleeding(StrEnum):
+    """Observed bleeding category."""
+
+    NONE = "none"
+    SPOTTING = "spotting"
+    LIGHT = "light"
+    MODERATE = "moderate"
+    HEAVY = "heavy"
+
+
+class TemperatureSite(StrEnum):
+    """Body site used for a basal-temperature measurement."""
+
+    MOUTH = "mouth"
+    VAGINA = "vagina"
+    RECTUM = "rectum"
+
+
+class TemperatureDisturbance(StrEnum):
+    """Reason a temperature reading may be disturbed."""
+
+    ILLNESS_OR_FEVER = "illness_or_fever"
+    ALCOHOL = "alcohol"
+    LATE_BEDTIME = "late_bedtime"
+    SHORT_OR_INTERRUPTED_SLEEP = "short_or_interrupted_sleep"
+    THERMOMETER_CHANGE = "thermometer_change"
+    OTHER = "other"
+
+
+class MucusSensation(StrEnum):
+    """Observed cervical-mucus sensation."""
+
+    DRY = "dry"
+    MOIST = "moist"
+    SLIPPERY_OR_WET = "slippery_or_wet"
+    CAREFUL_OBSERVATION = "careful_observation"
+
+
+class MucusQuality(StrEnum):
+    """Observed cervical-mucus appearance or quality."""
+
+    CLOUDY = "cloudy"
+    WHITISH = "whitish"
+    YELLOWISH = "yellowish"
+    CREAMY = "creamy"
+    STICKY_OR_THICK = "sticky_or_thick"
+    CLEAR_OR_GLASSY = "clear_or_glassy"
+    STRETCHY = "stretchy"
+    EGG_WHITE_LIKE = "egg_white_like"
+
+
+class CervixPosition(StrEnum):
+    """Observed cervix position."""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class CervixConsistency(StrEnum):
+    """Observed cervix consistency."""
+
+    FIRM = "firm"
+    MEDIUM = "medium"
+    SOFT = "soft"
+
+
+class CervixOpening(StrEnum):
+    """Observed cervix opening."""
+
+    CLOSED = "closed"
+    SLIGHTLY_OPEN = "slightly_open"
+    OPEN = "open"
+
+
+EnumType = TypeVar("EnumType", bound=StrEnum)
+
+
+@dataclass(frozen=True, slots=True)
+class DailyObservation:
+    """Observations recorded for one calendar day."""
+
+    observed_on: date
+    temperature_c: Decimal | None = None
+    measured_at: time | None = None
+    temperature_site: TemperatureSite | None = None
+    temperature_disturbances: frozenset[TemperatureDisturbance] = field(
+        default_factory=frozenset
+    )
+    bleeding: Bleeding = Bleeding.NONE
+    mucus_sensation: MucusSensation | None = None
+    mucus_qualities: frozenset[MucusQuality] = field(default_factory=frozenset)
+    mucus_peak: bool = False
+    cervix_position: CervixPosition | None = None
+    cervix_consistency: CervixConsistency | None = None
+    cervix_opening: CervixOpening | None = None
+    ovulation_pain: bool | None = None
+    breast_symptom: bool | None = None
+    intercourse: bool | None = None
+    lh_test_positive: bool | None = None
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if isinstance(self.observed_on, datetime) or not isinstance(
+            self.observed_on, date
+        ):
+            raise TypeError("observed_on must be a date")
+        if self.temperature_c is not None:
+            if not isinstance(self.temperature_c, Decimal):
+                raise TypeError("temperature_c must be a Decimal")
+            if not self.temperature_c.is_finite():
+                raise ValueError("temperature_c must be finite")
+            if not Decimal("35.50") <= self.temperature_c <= Decimal("40.00"):
+                raise ValueError("temperature_c must be between 35.50 and 40.00")
+            exponent = self.temperature_c.as_tuple().exponent
+            if not isinstance(exponent, int) or exponent < (
+                -_MAX_TEMPERATURE_DECIMAL_PLACES
+            ):
+                raise ValueError("temperature_c must have at most two decimal places")
+            if self.measured_at is None or self.temperature_site is None:
+                raise ValueError(
+                    "measured_at and temperature_site are required with temperature_c"
+                )
+        elif self.measured_at is not None or self.temperature_site is not None:
+            raise ValueError("temperature measurement details require temperature_c")
+        elif self.temperature_disturbances:
+            raise ValueError(
+                "temperature disturbances require a temperature measurement"
+            )
+        if not isinstance(self.mucus_peak, bool):
+            raise TypeError("mucus_peak must be a boolean")
+        if not isinstance(self.notes, str):
+            raise TypeError("notes must be a string")
+
+
+@dataclass(frozen=True, slots=True)
+class Cycle:
+    """A cycle and its date-indexed daily observations."""
+
+    cycle_id: str
+    start_date: date
+    end_date: date | None = None
+    notes: str = ""
+    observations: tuple[DailyObservation, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.cycle_id, str):
+            raise TypeError("cycle_id must be a string")
+        if not self.cycle_id.strip():
+            raise ValueError("cycle_id must not be empty")
+        if isinstance(self.start_date, datetime) or not isinstance(
+            self.start_date, date
+        ):
+            raise TypeError("start_date must be a date")
+        if self.end_date is not None and (
+            isinstance(self.end_date, datetime) or not isinstance(self.end_date, date)
+        ):
+            raise TypeError("end_date must be a date or None")
+        if self.end_date is not None and self.end_date < self.start_date:
+            raise ValueError("end_date cannot be before start_date")
+        if not isinstance(self.notes, str):
+            raise TypeError("notes must be a string")
+        if not isinstance(self.observations, tuple) or not all(
+            isinstance(observation, DailyObservation)
+            for observation in self.observations
+        ):
+            raise TypeError("observations must be a tuple of DailyObservation values")
+
+        observed_dates = [observation.observed_on for observation in self.observations]
+        if len(observed_dates) != len(set(observed_dates)):
+            raise ValueError("a cycle cannot contain multiple observations per date")
+        for observed_on in observed_dates:
+            if observed_on < self.start_date:
+                raise ValueError("observations cannot be before the cycle start")
+            if self.end_date is not None and observed_on > self.end_date:
+                raise ValueError("observations cannot be after the cycle end")
+
+    def to_json(self) -> str:
+        """Serialize this cycle as versioned JSON."""
+        return json.dumps(
+            {
+                "schema_version": 1,
+                "cycle_id": self.cycle_id,
+                "start_date": self.start_date.isoformat(),
+                "end_date": self.end_date.isoformat() if self.end_date else None,
+                "notes": self.notes,
+                "observations": [
+                    _observation_to_dict(observation)
+                    for observation in self.observations
+                ],
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+
+    @classmethod
+    def from_json(cls, serialized: str) -> Cycle:
+        """Deserialize a supported version of a cycle JSON document."""
+        try:
+            data = json.loads(serialized)
+        except (json.JSONDecodeError, TypeError) as error:
+            raise ValueError("cycle data must be valid JSON") from error
+        if not isinstance(data, dict):
+            raise ValueError("cycle JSON must contain an object")
+        if data.get("schema_version") != 1:
+            raise ValueError("unsupported cycle schema version")
+        observations = data.get("observations")
+        if not isinstance(observations, list):
+            raise ValueError("observations must be a list")
+        end_date_value = data.get("end_date")
+        return cls(
+            cycle_id=_required_string(data, "cycle_id"),
+            start_date=_parse_date(data.get("start_date"), "start_date"),
+            end_date=(
+                _parse_date(end_date_value, "end_date")
+                if end_date_value is not None
+                else None
+            ),
+            notes=_string_value(data.get("notes", ""), "notes"),
+            observations=tuple(_observation_from_dict(item) for item in observations),
+        )
+
+
+def _observation_to_dict(observation: DailyObservation) -> dict[str, object]:
+    return {
+        "observed_on": observation.observed_on.isoformat(),
+        "temperature_c": (
+            str(observation.temperature_c)
+            if observation.temperature_c is not None
+            else None
+        ),
+        "measured_at": (
+            observation.measured_at.isoformat()
+            if observation.measured_at is not None
+            else None
+        ),
+        "temperature_site": _enum_string(observation.temperature_site),
+        "temperature_disturbances": sorted(
+            disturbance.value for disturbance in observation.temperature_disturbances
+        ),
+        "bleeding": observation.bleeding.value,
+        "mucus_sensation": _enum_string(observation.mucus_sensation),
+        "mucus_qualities": sorted(
+            quality.value for quality in observation.mucus_qualities
+        ),
+        "mucus_peak": observation.mucus_peak,
+        "cervix_position": _enum_string(observation.cervix_position),
+        "cervix_consistency": _enum_string(observation.cervix_consistency),
+        "cervix_opening": _enum_string(observation.cervix_opening),
+        "ovulation_pain": observation.ovulation_pain,
+        "breast_symptom": observation.breast_symptom,
+        "intercourse": observation.intercourse,
+        "lh_test_positive": observation.lh_test_positive,
+        "notes": observation.notes,
+    }
+
+
+def _observation_from_dict(data: object) -> DailyObservation:
+    if not isinstance(data, dict):
+        raise ValueError("each observation must be an object")
+    temperature = data.get("temperature_c")
+    try:
+        temperature_c = Decimal(temperature) if isinstance(temperature, str) else None
+    except InvalidOperation as error:
+        raise ValueError("temperature_c must be a decimal string") from error
+    if temperature is not None and temperature_c is None:
+        raise ValueError("temperature_c must be a decimal string or null")
+
+    measured_at_value = data.get("measured_at")
+    try:
+        measured_at = (
+            time.fromisoformat(measured_at_value)
+            if isinstance(measured_at_value, str)
+            else None
+        )
+    except ValueError as error:
+        raise ValueError("measured_at must be an ISO time") from error
+    if measured_at_value is not None and measured_at is None:
+        raise ValueError("measured_at must be an ISO time or null")
+
+    return DailyObservation(
+        observed_on=_parse_date(data.get("observed_on"), "observed_on"),
+        temperature_c=temperature_c,
+        measured_at=measured_at,
+        temperature_site=_optional_enum(
+            TemperatureSite, data.get("temperature_site"), "temperature_site"
+        ),
+        temperature_disturbances=_enum_set(
+            TemperatureDisturbance,
+            data.get("temperature_disturbances", []),
+            "temperature_disturbances",
+        ),
+        bleeding=_enum_value(
+            Bleeding, data.get("bleeding", Bleeding.NONE.value), "bleeding"
+        ),
+        mucus_sensation=_optional_enum(
+            MucusSensation, data.get("mucus_sensation"), "mucus_sensation"
+        ),
+        mucus_qualities=_enum_set(
+            MucusQuality,
+            data.get("mucus_qualities", []),
+            "mucus_qualities",
+        ),
+        mucus_peak=_bool_value(data.get("mucus_peak", False), "mucus_peak"),
+        cervix_position=_optional_enum(
+            CervixPosition, data.get("cervix_position"), "cervix_position"
+        ),
+        cervix_consistency=_optional_enum(
+            CervixConsistency,
+            data.get("cervix_consistency"),
+            "cervix_consistency",
+        ),
+        cervix_opening=_optional_enum(
+            CervixOpening, data.get("cervix_opening"), "cervix_opening"
+        ),
+        ovulation_pain=_optional_bool(data.get("ovulation_pain"), "ovulation_pain"),
+        breast_symptom=_optional_bool(data.get("breast_symptom"), "breast_symptom"),
+        intercourse=_optional_bool(data.get("intercourse"), "intercourse"),
+        lh_test_positive=_optional_bool(
+            data.get("lh_test_positive"), "lh_test_positive"
+        ),
+        notes=_string_value(data.get("notes", ""), "notes"),
+    )
+
+
+def _enum_string(value: StrEnum | None) -> str | None:
+    return value.value if value is not None else None
+
+
+def _enum_value(enum_type: type[EnumType], value: object, field_name: str) -> EnumType:
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a string")
+    try:
+        return enum_type(value)
+    except ValueError as error:
+        raise ValueError(f"invalid {field_name}: {value}") from error
+
+
+def _optional_enum(
+    enum_type: type[EnumType], value: object, field_name: str
+) -> EnumType | None:
+    return None if value is None else _enum_value(enum_type, value, field_name)
+
+
+def _enum_set(
+    enum_type: type[EnumType], value: object, field_name: str
+) -> frozenset[EnumType]:
+    if not isinstance(value, list):
+        raise ValueError(f"{field_name} must be a list")
+    return frozenset(_enum_value(enum_type, item, field_name) for item in value)
+
+
+def _parse_date(value: object, field_name: str) -> date:
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be an ISO date")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(f"{field_name} must be an ISO date") from error
+
+
+def _required_string(data: dict[str, object], key: str) -> str:
+    return _string_value(data.get(key), key)
+
+
+def _string_value(value: object, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a string")
+    return value
+
+
+def _bool_value(value: object, field_name: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{field_name} must be a boolean")
+    return value
+
+
+def _optional_bool(value: object, field_name: str) -> bool | None:
+    return None if value is None else _bool_value(value, field_name)

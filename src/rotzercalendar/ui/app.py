@@ -1,0 +1,1308 @@
+"""Flet application shell and cycle workflows."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from dataclasses import dataclass
+from datetime import date, time
+from decimal import Decimal, InvalidOperation
+from enum import StrEnum
+from typing import Mapping, TypeVar, cast
+
+import flet as ft
+from flet.auth.providers import GoogleOAuthProvider
+from flet.controls.control_event import Event
+from loguru import logger
+
+from rotzercalendar.models.cycle import (
+    Bleeding,
+    CervixConsistency,
+    CervixOpening,
+    CervixPosition,
+    Cycle,
+    DailyObservation,
+    MucusQuality,
+    MucusSensation,
+    TemperatureDisturbance,
+    TemperatureSite,
+)
+from rotzercalendar.services.chart_export import ChartExportError, CycleChartExporter
+from rotzercalendar.services.cycle_workflow import start_cycle, upsert_observation
+from rotzercalendar.services.drive_storage import (
+    DriveStorageError,
+    GoogleDriveClient,
+    GoogleDriveStorage,
+)
+
+_BACKGROUND = "#F8F6F0"
+_CARD = "#FFFFFF"
+_TEXT = "#26332B"
+_SAGE = "#526B5B"
+_TERRACOTTA = "#C87968"
+_MUTED = "#657268"
+_MIN_COMPARISON_CYCLES = 2
+_MAX_COMPARISON_CYCLES = 3
+
+_BLEEDING_LABELS = {
+    Bleeding.NONE: "Brak",
+    Bleeding.SPOTTING: "Plamienie",
+    Bleeding.LIGHT: "Skąpe",
+    Bleeding.MODERATE: "Umiarkowane",
+    Bleeding.HEAVY: "Obfite",
+}
+_SITE_LABELS = {
+    TemperatureSite.MOUTH: "Usta",
+    TemperatureSite.VAGINA: "Pochwa",
+    TemperatureSite.RECTUM: "Odbyt",
+}
+_SENSATION_LABELS = {
+    MucusSensation.DRY: "Sucho",
+    MucusSensation.MOIST: "Wilgotno",
+    MucusSensation.SLIPPERY_OR_WET: "Ślisko / mokro",
+    MucusSensation.CAREFUL_OBSERVATION: "Wnikliwa obserwacja",
+}
+_QUALITY_LABELS = {
+    MucusQuality.CLOUDY: "Mętny",
+    MucusQuality.WHITISH: "Białawy",
+    MucusQuality.YELLOWISH: "Żółtawy",
+    MucusQuality.CREAMY: "Kremowy",
+    MucusQuality.STICKY_OR_THICK: "Lepki / gęsty",
+    MucusQuality.CLEAR_OR_GLASSY: "Przejrzysty / szklisty",
+    MucusQuality.STRETCHY: "Rozciągliwy",
+    MucusQuality.EGG_WHITE_LIKE: "Jak białko jaja",
+}
+_DISTURBANCE_LABELS = {
+    TemperatureDisturbance.ILLNESS_OR_FEVER: "Choroba / gorączka",
+    TemperatureDisturbance.ALCOHOL: "Alkohol",
+    TemperatureDisturbance.LATE_BEDTIME: "Późne pójście spać",
+    TemperatureDisturbance.SHORT_OR_INTERRUPTED_SLEEP: "Krótki lub przerywany sen",
+    TemperatureDisturbance.THERMOMETER_CHANGE: "Zmiana termometru",
+    TemperatureDisturbance.OTHER: "Inne",
+}
+EnumType = TypeVar("EnumType", bound=StrEnum)
+
+
+@dataclass(slots=True)
+class ObservationFormData:
+    """Values collected by the observation-entry dialog."""
+
+    observed_on: str
+    temperature: str
+    measured_at: str
+    site: str | None
+    bleeding: str | None
+    sensation: str | None
+    position: str | None
+    consistency: str | None
+    opening: str | None
+    qualities: frozenset[MucusQuality]
+    disturbances: frozenset[TemperatureDisturbance]
+    mucus_peak: bool
+    ovulation_pain: bool
+    breast_symptom: bool
+    intercourse: bool
+    lh_test_positive: bool
+    notes: str
+
+
+def _google_provider() -> GoogleOAuthProvider | None:
+    client_id = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
+    client_secret = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET")
+    if not client_id or not client_secret:
+        return None
+    redirect_url = os.getenv(
+        "GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8550/oauth_callback"
+    )
+    return GoogleOAuthProvider(client_id, client_secret, redirect_url)
+
+
+class RotzerCalendarApp:
+    """App-level state and view handlers; clinical rule calculations are absent."""
+
+    def __init__(self, page: ft.Page) -> None:
+        self.page = page
+        self.provider = _google_provider()
+        self.storage: GoogleDriveStorage | None = None
+        self.cycles: list[Cycle] = []
+        self.active_cycle_id: str | None = None
+        self.comparison_cycle_ids: list[str] = []
+        self.comparison_alignment = "cycle_day"
+        self.selected_tab = 0
+        self.disclaimer_accepted = False
+        self.loading = False
+        self.export_scope = "current"
+        self.export_format = "pdf"
+        self.export_cycle_id = ""
+        self.exporter = CycleChartExporter()
+        page.title = "RotzerCalendar"
+        page.theme_mode = ft.ThemeMode.LIGHT
+        page.theme = ft.Theme(
+            color_scheme_seed=_SAGE,
+            font_family="SansSerif",
+        )
+        page.fonts = {
+            "SansSerif": "assets/fonts/SansSerif-Regular.ttf",
+        }
+        page.bgcolor = _BACKGROUND
+        page.padding = 0
+        page.locale_configuration = ft.LocaleConfiguration(
+            supported_locales=[ft.Locale("pl", "PL")],
+            current_locale=ft.Locale("pl", "PL"),
+        )
+        page.on_login = self._on_login
+        page.on_logout = self._on_logout
+        self._render()
+
+    def _render(self) -> None:
+        self.page.clean()
+        if self.storage is None:
+            self.page.appbar = None
+            self.page.navigation_bar = None
+            self.page.add(self._welcome_view())
+            self.page.update()
+            return
+
+        self.page.appbar = ft.AppBar(
+            title=ft.Text("RotzerCalendar", color=_TEXT, weight=ft.FontWeight.W_600),
+            bgcolor=_BACKGROUND,
+            actions=[
+                ft.IconButton(
+                    icon=ft.Icons.CLOUD_DONE,
+                    tooltip="Połączono z Google Drive",
+                    icon_color=_SAGE,
+                )
+            ],
+        )
+        self.page.navigation_bar = ft.NavigationBar(
+            selected_index=self.selected_tab,
+            bgcolor=_CARD,
+            indicator_color="#E2E9E1",
+            destinations=[
+                ft.NavigationBarDestination(icon=ft.Icons.SHOW_CHART, label="Wykres"),
+                ft.NavigationBarDestination(
+                    icon=ft.Icons.CALENDAR_MONTH, label="Cykle"
+                ),
+                ft.NavigationBarDestination(
+                    icon=ft.Icons.COMPARE_ARROWS, label="Porównaj"
+                ),
+                ft.NavigationBarDestination(icon=ft.Icons.SETTINGS, label="Ustawienia"),
+            ],
+            on_change=self._on_tab_change,
+        )
+        views = [
+            self._chart_view,
+            self._cycles_view,
+            self._comparison_view,
+            self._settings_view,
+        ]
+        self.page.add(views[self.selected_tab]())
+        self.page.update()
+
+    def _welcome_view(self) -> ft.Control:
+        self.disclaimer_checkbox = ft.Checkbox(
+            label=(
+                "Rozumiem, że aplikacja służy do zapisywania obserwacji i nie "
+                "diagnozuje ani nie gwarantuje zapobiegania ciąży."
+            ),
+            value=self.disclaimer_accepted,
+            on_change=self._on_disclaimer_change,
+        )
+        title = ft.Text(
+            "Twoje obserwacje, w jednym miejscu",
+            size=28,
+            weight=ft.FontWeight.W_600,
+            color=_TEXT,
+        )
+        sign_in = ft.FilledButton(
+            "Zaloguj przez Google i połącz Dysk",
+            icon=ft.Icons.CLOUD_DONE,
+            on_click=self._on_sign_in,
+            disabled=self.loading,
+        )
+        setup_message = (
+            "Logowanie Google wymaga konfiguracji OAuth. Ustaw "
+            "GOOGLE_OAUTH_CLIENT_ID i GOOGLE_OAUTH_CLIENT_SECRET dla środowiska "
+            "testowego."
+            if self.provider is None
+            else "Połączenie z internetem i Google Drive jest wymagane, aby "
+            "odczytywać i zapisywać dane."
+        )
+        return ft.Container(
+            expand=True,
+            bgcolor=_BACKGROUND,
+            padding=24,
+            content=ft.Column(
+                [
+                    ft.Container(height=24),
+                    ft.Icon(ft.Icons.SHOW_CHART, size=48, color=_SAGE),
+                    title,
+                    ft.Text(
+                        "Zapisuj codzienne obserwacje i przeglądaj historię cykli.",
+                        color=_MUTED,
+                        size=16,
+                    ),
+                    self._card(
+                        ft.Column(
+                            [
+                                ft.Text(
+                                    "Ważna informacja",
+                                    size=17,
+                                    weight=ft.FontWeight.W_600,
+                                    color=_TEXT,
+                                ),
+                                ft.Text(
+                                    "RotzerCalendar jest edukacyjnym dziennikiem "
+                                    "obserwacji. Nie jest wyrobem medycznym i nie "
+                                    "diagnozuje, nie leczy ani nie zapobiega ciąży "
+                                    "lub chorobom.",
+                                    color=_TEXT,
+                                ),
+                                self.disclaimer_checkbox,
+                            ],
+                            spacing=12,
+                        )
+                    ),
+                    ft.Text(setup_message, color=_MUTED),
+                    sign_in,
+                    ft.Text(
+                        "Zapisane dane znajdują się wyłącznie na Twoim Dysku Google.",
+                        color=_MUTED,
+                        size=13,
+                    ),
+                ],
+                scroll=ft.ScrollMode.AUTO,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                spacing=18,
+            ),
+        )
+
+    def _chart_view(self) -> ft.Control:
+        cycle = self._active_cycle()
+        if cycle is None:
+            return self._empty_state(
+                "Nie masz jeszcze zapisanego cyklu.",
+                "Rozpocznij cykl, zapisując pierwszy dzień krwawienia.",
+                ft.FilledButton(
+                    "Rozpocznij cykl",
+                    icon=ft.Icons.ADD,
+                    on_click=lambda _: self._show_observation_form(new_cycle=True),
+                ),
+            )
+        latest = max(
+            cycle.observations, key=lambda item: item.observed_on, default=None
+        )
+        day = (
+            (date.today() - cycle.start_date).days + 1
+            if cycle.start_date <= date.today()
+            else 1
+        )
+        items: list[ft.Control] = [
+            ft.Text(
+                f"Cykl {cycle.cycle_id} · dzień {day}",
+                size=23,
+                weight=ft.FontWeight.W_600,
+                color=_TEXT,
+            ),
+            ft.Text(f"Rozpoczęty {cycle.start_date.isoformat()}", color=_MUTED),
+        ]
+        if latest and latest.temperature_c is not None:
+            items.append(
+                self._card(
+                    ft.Row(
+                        [
+                            ft.Column(
+                                [
+                                    ft.Text("Ostatnia temperatura", color=_MUTED),
+                                    ft.Text(
+                                        f"{latest.temperature_c:.2f} °C",
+                                        size=28,
+                                        color=_SAGE,
+                                        weight=ft.FontWeight.W_600,
+                                    ),
+                                ],
+                                expand=True,
+                            ),
+                            ft.Text(
+                                latest.measured_at.strftime("%H:%M")
+                                if latest.measured_at
+                                else "",
+                                color=_MUTED,
+                            ),
+                        ]
+                    )
+                )
+            )
+        items.append(
+            self._card(
+                ft.Column(
+                    [
+                        ft.Text(
+                            "Temperatura i obserwacje",
+                            size=17,
+                            weight=ft.FontWeight.W_600,
+                            color=_TEXT,
+                        ),
+                        self._chart_image(cycle),
+                        ft.Text(
+                            "Wykres przedstawia zapisane pomiary. Oznaczenia "
+                            "zaburzeń nie są oceną medyczną.",
+                            color=_MUTED,
+                            size=12,
+                        ),
+                    ]
+                )
+            )
+        )
+        items.append(
+            ft.FilledButton(
+                "Dodaj obserwację",
+                icon=ft.Icons.ADD,
+                on_click=lambda _: self._show_observation_form(cycle=cycle),
+            )
+        )
+        items.append(
+            ft.FilledButton(
+                "Rozpocznij nowy cykl",
+                icon=ft.Icons.CALENDAR_MONTH,
+                on_click=lambda _: self._show_observation_form(new_cycle=True),
+                style=ft.ButtonStyle(
+                    bgcolor="#E7ECE6",
+                    color=_SAGE,
+                ),
+            )
+        )
+        if cycle.observations:
+            items.extend(
+                [
+                    ft.Text(
+                        "Ostatnie wpisy",
+                        size=18,
+                        weight=ft.FontWeight.W_600,
+                        color=_TEXT,
+                    ),
+                    *self._observation_tiles(cycle),
+                ]
+            )
+        return self._scrollable(items)
+
+    def _cycles_view(self) -> ft.Control:
+        if not self.cycles:
+            return self._empty_state(
+                "Brak historii cykli.",
+                "Zapisz pierwszy dzień krwawienia, aby rozpocząć.",
+                ft.FilledButton(
+                    "Rozpocznij cykl",
+                    icon=ft.Icons.ADD,
+                    on_click=lambda _: self._show_observation_form(new_cycle=True),
+                ),
+            )
+        items: list[ft.Control] = [
+            ft.Text(
+                "Historia cykli",
+                size=23,
+                weight=ft.FontWeight.W_600,
+                color=_TEXT,
+            ),
+            ft.Text(
+                f"Zapisane cykle: {len(self.cycles)}",
+                color=_MUTED,
+            ),
+        ]
+        for cycle in reversed(self.cycles):
+            end_date = (
+                cycle.end_date.isoformat() if cycle.end_date is not None else "trwa"
+            )
+            items.append(
+                self._card(
+                    ft.Column(
+                        [
+                            ft.Row(
+                                [
+                                    ft.Text(
+                                        f"Cykl {cycle.cycle_id}",
+                                        size=18,
+                                        weight=ft.FontWeight.W_600,
+                                        color=_TEXT,
+                                        expand=True,
+                                    ),
+                                    ft.Text(
+                                        f"{len(cycle.observations)} dni z wpisami",
+                                        color=_MUTED,
+                                    ),
+                                ]
+                            ),
+                            ft.Text(
+                                f"{cycle.start_date.isoformat()} – {end_date}",
+                                color=_MUTED,
+                            ),
+                            ft.Row(
+                                [
+                                    ft.TextButton(
+                                        "Otwórz wykres",
+                                        icon=ft.Icons.SHOW_CHART,
+                                        on_click=lambda _, value=cycle.cycle_id: (
+                                            self._select_cycle(value)
+                                        ),
+                                    ),
+                                    ft.TextButton(
+                                        "Dodaj / edytuj wpis",
+                                        icon=ft.Icons.EDIT,
+                                        on_click=lambda _, value=cycle: (
+                                            self._show_observation_form(cycle=value)
+                                        ),
+                                    ),
+                                ],
+                                wrap=True,
+                            ),
+                        ],
+                        spacing=8,
+                    )
+                )
+            )
+        return self._scrollable(items)
+
+    def _comparison_view(self) -> ft.Control:
+        if len(self.cycles) < _MIN_COMPARISON_CYCLES:
+            return self._empty_state(
+                "Do porównania potrzebujesz co najmniej dwóch cykli.",
+                "Zapisuj obserwacje, aby zbudować historię.",
+            )
+        sorted_cycles = sorted(self.cycles, key=lambda item: item.start_date)
+        available_ids = {cycle.cycle_id for cycle in sorted_cycles}
+        selected_ids = [
+            cycle_id
+            for cycle_id in self.comparison_cycle_ids
+            if cycle_id in available_ids
+        ]
+        if len(selected_ids) < _MIN_COMPARISON_CYCLES:
+            selected_ids = [cycle.cycle_id for cycle in sorted_cycles[-2:]]
+            self.comparison_cycle_ids = [*selected_ids, ""]
+        selected = [cycle for cycle in sorted_cycles if cycle.cycle_id in selected_ids][
+            :3
+        ]
+        cycle_options = [
+            ft.DropdownOption(key="none", text="Pomiń"),
+            *[
+                ft.DropdownOption(key=cycle.cycle_id, text=f"Cykl {cycle.cycle_id}")
+                for cycle in sorted_cycles
+            ],
+        ]
+        selectors: list[ft.Control] = []
+        for index in range(_MAX_COMPARISON_CYCLES):
+            selection = (
+                self.comparison_cycle_ids[index]
+                if index < len(self.comparison_cycle_ids)
+                else ""
+            )
+            selectors.append(
+                ft.Dropdown(
+                    label=f"Cykl {index + 1}",
+                    value=selection or "none",
+                    options=cycle_options,
+                    on_select=lambda event, slot=index: self._set_comparison_cycle(
+                        slot, event.control.value
+                    ),
+                )
+            )
+        alignment = ft.Dropdown(
+            label="Wyrównanie",
+            value=self.comparison_alignment,
+            options=[
+                ft.DropdownOption(key="cycle_day", text="Dzień cyklu"),
+                ft.DropdownOption(key="mucus_peak", text="Dzień szczytu śluzu"),
+            ],
+            on_select=lambda event: self._set_comparison_alignment(event.control.value),
+        )
+        items: list[ft.Control] = [
+            ft.Text(
+                "Porównanie cykli",
+                size=23,
+                weight=ft.FontWeight.W_600,
+                color=_TEXT,
+            ),
+            ft.Text(
+                "Wybierz cykle. Ta wersja zestawia zapisane temperatury i długości "
+                "obserwacji; nie wyznacza dni płodnych.",
+                color=_MUTED,
+            ),
+            *selectors,
+            alignment,
+        ]
+        if len(selected) >= _MIN_COMPARISON_CYCLES:
+            try:
+                comparison_png = self.exporter.to_comparison_png(
+                    selected, self.comparison_alignment
+                )
+                items.append(
+                    self._card(
+                        ft.Image(
+                            src=comparison_png,
+                            fit=ft.BoxFit.CONTAIN,
+                            width=760,
+                            height=480,
+                            error_content=ft.Text(
+                                "Nie udało się wyświetlić wykresu porównawczego."
+                            ),
+                        )
+                    )
+                )
+            except ChartExportError as error:
+                logger.warning("Cycle comparison chart unavailable: {}", error)
+                items.append(ft.Text(str(error), color=_TERRACOTTA))
+        else:
+            items.append(
+                ft.Text(
+                    "Wybierz co najmniej dwa różne cykle, aby zobaczyć wykres.",
+                    color=_MUTED,
+                )
+            )
+        for cycle in selected:
+            temperature_count = sum(
+                item.temperature_c is not None for item in cycle.observations
+            )
+            items.extend(
+                [
+                    ft.Text(f"Cykl {cycle.cycle_id}", color=_TEXT, size=17),
+                    self._chart_image(cycle),
+                    ft.Text(
+                        f"Rozpoczęcie: {cycle.start_date.isoformat()} · "
+                        f"Pomiary temperatury: "
+                        f"{temperature_count}",
+                        color=_MUTED,
+                    ),
+                ]
+            )
+        return self._scrollable(items)
+
+    def _set_comparison_cycle(self, slot: int, cycle_id: str | None) -> None:
+        while len(self.comparison_cycle_ids) < _MAX_COMPARISON_CYCLES:
+            self.comparison_cycle_ids.append("")
+        self.comparison_cycle_ids[slot] = cycle_id or ""
+        self._render()
+
+    def _set_comparison_alignment(self, alignment: str | None) -> None:
+        self.comparison_alignment = alignment or "cycle_day"
+        self._render()
+
+    def _settings_view(self) -> ft.Control:
+        cycle_options = [
+            ft.DropdownOption(key=cycle.cycle_id, text=f"Cykl {cycle.cycle_id}")
+            for cycle in self.cycles
+        ]
+        export_cycle = ft.Dropdown(
+            label="Cykl do eksportu",
+            options=cycle_options,
+            value=self.export_cycle_id
+            or (self.cycles[-1].cycle_id if self.cycles else None),
+            on_select=lambda event: self._set_export_cycle(event.control.value),
+            disabled=not self.cycles,
+        )
+        scope = ft.Dropdown(
+            label="Zakres",
+            value=self.export_scope,
+            options=[
+                ft.DropdownOption(key="current", text="Jeden cykl"),
+                ft.DropdownOption(key="all", text="Wszystkie cykle"),
+            ],
+            on_select=lambda event: self._set_export_scope(event.control.value),
+        )
+        export_format = ft.Dropdown(
+            label="Format",
+            value=self.export_format,
+            options=[
+                ft.DropdownOption(key="pdf", text="PDF"),
+                ft.DropdownOption(key="png", text="PNG"),
+            ],
+            on_select=lambda event: self._set_export_format(event.control.value),
+        )
+        export_button = ft.FilledButton(
+            "Eksportuj na Dysk Google",
+            icon=ft.Icons.FILE_DOWNLOAD_OUTLINED,
+            on_click=self._on_export,
+            disabled=not self.cycles or self.loading,
+        )
+        return self._scrollable(
+            [
+                ft.Text(
+                    "Ustawienia",
+                    size=23,
+                    weight=ft.FontWeight.W_600,
+                    color=_TEXT,
+                ),
+                self._card(
+                    ft.Column(
+                        [
+                            ft.Text(
+                                "Dane i konto",
+                                size=18,
+                                weight=ft.FontWeight.W_600,
+                                color=_TEXT,
+                            ),
+                            ft.Text(
+                                "Połączono z Google Drive. Dane cykli są "
+                                "przechowywane wyłącznie na Twoim Dysku.",
+                                color=_MUTED,
+                            ),
+                            ft.OutlinedButton(
+                                "Odłącz konto",
+                                icon=ft.Icons.LOGOUT,
+                                on_click=self._on_sign_out,
+                            ),
+                        ]
+                    )
+                ),
+                self._card(
+                    ft.Column(
+                        [
+                            ft.Text(
+                                "Eksport",
+                                size=18,
+                                weight=ft.FontWeight.W_600,
+                                color=_TEXT,
+                            ),
+                            scope,
+                            export_cycle,
+                            export_format,
+                            export_button,
+                        ],
+                        spacing=12,
+                    )
+                ),
+                self._card(
+                    ft.Column(
+                        [
+                            ft.Text(
+                                "Informacje",
+                                size=18,
+                                weight=ft.FontWeight.W_600,
+                                color=_TEXT,
+                            ),
+                            ft.Text(
+                                "Aplikacja zapisuje obserwacje i pokazuje je na "
+                                "wykresie. Nie udziela porad ani diagnoz.",
+                                color=_MUTED,
+                            ),
+                            ft.Text(
+                                "Przypomnienia Android i publikowana polityka "
+                                "prywatności wymagają konfiguracji przed wydaniem.",
+                                color=_MUTED,
+                            ),
+                        ]
+                    )
+                ),
+            ]
+        )
+
+    def _show_observation_form(
+        self,
+        cycle: Cycle | None = None,
+        new_cycle: bool = False,
+        selected_date: date | None = None,
+    ) -> None:
+        cycle = cycle or self._active_cycle()
+        existing: DailyObservation | None = None
+        choose_latest = selected_date is None
+        if selected_date is None:
+            selected_date = date.today()
+        if choose_latest and cycle is not None and not new_cycle:
+            selected_date = max(
+                (item.observed_on for item in cycle.observations),
+                default=selected_date,
+            )
+        date_input = ft.TextField(
+            label="Data (RRRR-MM-DD)",
+            value=selected_date.isoformat(),
+            keyboard_type=ft.KeyboardType.DATETIME,
+        )
+        temperature_input = ft.TextField(
+            label="Temperatura °C (35,50–40,00)",
+            keyboard_type=ft.KeyboardType.NUMBER,
+        )
+        time_input = ft.TextField(label="Godzina pomiaru (GG:MM)", value="06:30")
+        site_dropdown = self._enum_dropdown(
+            "Miejsce pomiaru",
+            _SITE_LABELS,
+        )
+        bleeding_dropdown = self._enum_dropdown(
+            "Krwawienie",
+            _BLEEDING_LABELS,
+            default=Bleeding.NONE,
+        )
+        sensation_dropdown = self._enum_dropdown(
+            "Odczucie śluzu",
+            _SENSATION_LABELS,
+        )
+        position_dropdown = self._enum_dropdown(
+            "Położenie szyjki",
+            {
+                CervixPosition.LOW: "Nisko",
+                CervixPosition.MEDIUM: "Średnio",
+                CervixPosition.HIGH: "Wysoko",
+            },
+        )
+        consistency_dropdown = self._enum_dropdown(
+            "Twardość szyjki",
+            {
+                CervixConsistency.FIRM: "Twarda",
+                CervixConsistency.MEDIUM: "Średnia",
+                CervixConsistency.SOFT: "Miękka",
+            },
+        )
+        opening_dropdown = self._enum_dropdown(
+            "Otwarcie szyjki",
+            {
+                CervixOpening.CLOSED: "Zamknięta",
+                CervixOpening.SLIGHTLY_OPEN: "Lekko otwarta",
+                CervixOpening.OPEN: "Otwarta",
+            },
+        )
+        quality_checks = {
+            quality: ft.Checkbox(label=label)
+            for quality, label in _QUALITY_LABELS.items()
+        }
+        disturbance_checks = {
+            disturbance: ft.Checkbox(label=label)
+            for disturbance, label in _DISTURBANCE_LABELS.items()
+        }
+        mucus_peak = ft.Checkbox(label="Oznacz jako dzień szczytu śluzu")
+        ovulation_pain = ft.Checkbox(label="Ból owulacyjny")
+        breast_symptom = ft.Checkbox(label="Objaw piersiowy")
+        intercourse = ft.Checkbox(label="Współżycie")
+        lh_test = ft.Checkbox(label="Dodatni test LH")
+        notes_input = ft.TextField(
+            label="Notatki", multiline=True, min_lines=2, max_lines=4
+        )
+
+        if cycle is not None and not new_cycle:
+            existing = next(
+                (
+                    item
+                    for item in cycle.observations
+                    if item.observed_on == selected_date
+                ),
+                None,
+            )
+        if existing:
+            date_input.value = existing.observed_on.isoformat()
+            temperature_input.value = (
+                str(existing.temperature_c)
+                if existing.temperature_c is not None
+                else ""
+            )
+            time_input.value = (
+                existing.measured_at.strftime("%H:%M") if existing.measured_at else ""
+            )
+            site_dropdown.value = (
+                existing.temperature_site.value if existing.temperature_site else None
+            )
+            bleeding_dropdown.value = existing.bleeding.value
+            sensation_dropdown.value = (
+                existing.mucus_sensation.value if existing.mucus_sensation else None
+            )
+            position_dropdown.value = (
+                existing.cervix_position.value if existing.cervix_position else None
+            )
+            consistency_dropdown.value = (
+                existing.cervix_consistency.value
+                if existing.cervix_consistency
+                else None
+            )
+            opening_dropdown.value = (
+                existing.cervix_opening.value if existing.cervix_opening else None
+            )
+            for quality, checkbox in quality_checks.items():
+                checkbox.value = quality in existing.mucus_qualities
+            for disturbance, checkbox in disturbance_checks.items():
+                checkbox.value = disturbance in existing.temperature_disturbances
+            mucus_peak.value = existing.mucus_peak
+            ovulation_pain.value = existing.ovulation_pain is True
+            breast_symptom.value = existing.breast_symptom is True
+            intercourse.value = existing.intercourse is True
+            lh_test.value = existing.lh_test_positive is True
+            notes_input.value = existing.notes
+
+        dialog: ft.AlertDialog
+
+        def save_click(_: Event[ft.Button]) -> None:
+            form_data = ObservationFormData(
+                observed_on=date_input.value,
+                temperature=temperature_input.value,
+                measured_at=time_input.value,
+                site=site_dropdown.value,
+                bleeding=bleeding_dropdown.value,
+                sensation=sensation_dropdown.value,
+                position=position_dropdown.value,
+                consistency=consistency_dropdown.value,
+                opening=opening_dropdown.value,
+                qualities=frozenset(
+                    key for key, control in quality_checks.items() if control.value
+                ),
+                disturbances=frozenset(
+                    key for key, control in disturbance_checks.items() if control.value
+                ),
+                mucus_peak=bool(mucus_peak.value),
+                ovulation_pain=bool(ovulation_pain.value),
+                breast_symptom=bool(breast_symptom.value),
+                intercourse=bool(intercourse.value),
+                lh_test_positive=bool(lh_test.value),
+                notes=notes_input.value,
+            )
+            self.page.run_task(
+                self._save_observation,
+                cycle,
+                new_cycle,
+                existing,
+                form_data,
+                dialog,
+            )
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Rozpocznij cykl" if new_cycle else "Obserwacja dnia"),
+            content=ft.Container(
+                width=520,
+                height=560,
+                content=ft.Column(
+                    [
+                        date_input,
+                        ft.Text(
+                            "Temperatura",
+                            weight=ft.FontWeight.W_600,
+                            color=_TEXT,
+                        ),
+                        temperature_input,
+                        time_input,
+                        site_dropdown,
+                        ft.Text(
+                            "Krwawienie i śluz",
+                            weight=ft.FontWeight.W_600,
+                            color=_TEXT,
+                        ),
+                        bleeding_dropdown,
+                        sensation_dropdown,
+                        ft.Text("Jakość śluzu", color=_MUTED),
+                        *quality_checks.values(),
+                        mucus_peak,
+                        ft.Text(
+                            "Dodatkowe obserwacje",
+                            weight=ft.FontWeight.W_600,
+                            color=_TEXT,
+                        ),
+                        ft.Text("Zaburzenie pomiaru", color=_MUTED),
+                        *disturbance_checks.values(),
+                        position_dropdown,
+                        consistency_dropdown,
+                        opening_dropdown,
+                        ovulation_pain,
+                        breast_symptom,
+                        intercourse,
+                        lh_test,
+                        notes_input,
+                    ],
+                    scroll=ft.ScrollMode.AUTO,
+                    spacing=10,
+                ),
+            ),
+            actions=[
+                ft.TextButton("Anuluj", on_click=lambda _: self._close_dialog(dialog)),
+                ft.FilledButton("Zapisz obserwację", on_click=save_click),
+            ],
+        )
+        self.page.show_dialog(dialog)
+
+    async def _save_observation(
+        self,
+        cycle: Cycle | None,
+        new_cycle: bool,
+        existing: DailyObservation | None,
+        form: ObservationFormData,
+        dialog: ft.AlertDialog,
+    ) -> None:
+        try:
+            observed_on = date.fromisoformat(form.observed_on.strip())
+            temperature = (
+                Decimal(form.temperature.strip().replace(",", "."))
+                if form.temperature.strip()
+                else None
+            )
+            measured_at = (
+                time.fromisoformat(form.measured_at.strip())
+                if temperature is not None
+                else None
+            )
+            site = (
+                TemperatureSite(form.site)
+                if temperature is not None and form.site
+                else None
+            )
+            bleeding = Bleeding(form.bleeding or Bleeding.NONE.value)
+            if new_cycle and bleeding is Bleeding.NONE:
+                raise ValueError(
+                    "Aby rozpocząć nowy cykl, zapisz obserwację z krwawieniem."
+                )
+            observation = DailyObservation(
+                observed_on=observed_on,
+                temperature_c=temperature,
+                measured_at=measured_at,
+                temperature_site=site,
+                temperature_disturbances=form.disturbances,
+                bleeding=bleeding,
+                mucus_sensation=(
+                    MucusSensation(form.sensation) if form.sensation else None
+                ),
+                mucus_qualities=form.qualities,
+                mucus_peak=form.mucus_peak,
+                cervix_position=(
+                    CervixPosition(form.position) if form.position else None
+                ),
+                cervix_consistency=(
+                    CervixConsistency(form.consistency) if form.consistency else None
+                ),
+                cervix_opening=CervixOpening(form.opening) if form.opening else None,
+                ovulation_pain=form.ovulation_pain,
+                breast_symptom=form.breast_symptom,
+                intercourse=form.intercourse,
+                lh_test_positive=form.lh_test_positive,
+                notes=form.notes.strip(),
+            )
+            previous_cycle: Cycle | None = None
+            creating_cycle = new_cycle or cycle is None
+            if creating_cycle:
+                selected_cycle, previous_cycle = start_cycle(self.cycles, observation)
+            else:
+                if cycle is None:
+                    raise ValueError("Select a cycle before adding an observation.")
+                selected_cycle = upsert_observation(
+                    cycle,
+                    observation,
+                    replacing_date=existing,
+                )
+            if self.storage is None:
+                raise DriveStorageError("Google Drive is not connected.")
+            await self._refresh_access_token()
+            await asyncio.to_thread(self.storage.save_cycle, selected_cycle)
+            if previous_cycle is not None:
+                try:
+                    await asyncio.to_thread(self.storage.save_cycle, previous_cycle)
+                except DriveStorageError as error:
+                    self.cycles = [
+                        *(
+                            item
+                            for item in self.cycles
+                            if item.cycle_id != selected_cycle.cycle_id
+                        ),
+                        selected_cycle,
+                    ]
+                    self.active_cycle_id = selected_cycle.cycle_id
+                    self._close_dialog(dialog)
+                    self._render()
+                    self._show_message(
+                        "Nowy cykl został zapisany, ale nie udało się zamknąć "
+                        f"poprzedniego cyklu. Sprawdź połączenie z Dyskiem. {error}"
+                    )
+                    return
+            self._close_dialog(dialog)
+            self.cycles = [
+                item
+                for item in self.cycles
+                if item.cycle_id
+                not in {
+                    selected_cycle.cycle_id,
+                    previous_cycle.cycle_id if previous_cycle else "",
+                }
+            ]
+            self.cycles.append(selected_cycle)
+            if previous_cycle is not None:
+                self.cycles.append(previous_cycle)
+            self.cycles.sort(key=lambda item: item.start_date)
+            self.active_cycle_id = selected_cycle.cycle_id
+            self._render()
+            self._show_message("Obserwacja została zapisana na Dysku Google.")
+        except (ValueError, InvalidOperation) as error:
+            self._show_message(str(error))
+        except DriveStorageError as error:
+            logger.warning("Drive observation save failed: {}", error)
+            self._show_message(f"Nie zapisano zmian. {error}")
+
+    async def _on_login(self, event: Event[ft.Page]) -> None:
+        login_event = cast(ft.LoginEvent, event)
+        if login_event.error:
+            self.loading = False
+            logger.warning("Google sign-in failed: {}", login_event.error)
+            self._show_message("Nie udało się połączyć konta Google. Spróbuj ponownie.")
+            self._render()
+            return
+        authorization = self.page.auth
+        if authorization is None:
+            self._show_message("Logowanie Google nie zwróciło autoryzacji.")
+            return
+        try:
+            token = await authorization.get_token()
+            self.storage = GoogleDriveStorage(GoogleDriveClient(token.access_token))
+            await self._refresh_cycles()
+            self.selected_tab = 0
+            self._render()
+        except DriveStorageError as error:
+            logger.warning("Google Drive initialization failed: {}", error)
+            self.storage = None
+            self._show_message(f"Nie udało się odczytać danych z Dysku Google. {error}")
+            self._render()
+
+    async def _on_sign_in(self, _: Event[ft.Button]) -> None:
+        if not self.disclaimer_accepted:
+            self._show_message("Przed połączeniem konta zaakceptuj informację.")
+            return
+        if self.provider is None:
+            self._show_message(
+                "Brak konfiguracji OAuth. Nie umieszczaj sekretu OAuth w publicznym "
+                "pakiecie Android."
+            )
+            return
+        self.loading = True
+        self._render()
+        try:
+            await self.page.login(
+                self.provider,
+                scope=["https://www.googleapis.com/auth/drive.file"],
+            )
+        except RuntimeError as error:
+            logger.exception("Could not start Google OAuth: {}", error)
+            self.loading = False
+            self._show_message(
+                "Nie można rozpocząć logowania Google. Spróbuj ponownie."
+            )
+            self._render()
+
+    def _on_disclaimer_change(self, event: Event[ft.Checkbox]) -> None:
+        self.disclaimer_accepted = bool(event.control.value)
+
+    async def _on_sign_out(self, _: Event[ft.OutlinedButton]) -> None:
+        self.storage = None
+        self.cycles = []
+        self.active_cycle_id = None
+        self.page.logout()
+        self._render()
+
+    async def _on_logout(self, _: Event[ft.Page]) -> None:
+        self.storage = None
+        self.cycles = []
+        self._render()
+
+    async def _refresh_cycles(self) -> None:
+        if self.storage is None:
+            self.cycles = []
+            return
+        await self._refresh_access_token()
+        self.cycles = await asyncio.to_thread(self.storage.list_cycles)
+        if self.active_cycle_id not in {cycle.cycle_id for cycle in self.cycles}:
+            self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
+
+    async def _refresh_access_token(self) -> None:
+        if self.storage is None or self.page.auth is None:
+            raise DriveStorageError("Google Drive is not connected.")
+        token = await self.page.auth.get_token()
+        self.storage.client.set_access_token(token.access_token)
+
+    def _on_tab_change(self, event: Event[ft.NavigationBar]) -> None:
+        self.selected_tab = int(event.control.selected_index)
+        self._render()
+
+    def _select_cycle(self, cycle_id: str) -> None:
+        self.active_cycle_id = cycle_id
+        self.selected_tab = 0
+        self._render()
+
+    def _active_cycle(self) -> Cycle | None:
+        if not self.cycles:
+            return None
+        return next(
+            (cycle for cycle in self.cycles if cycle.cycle_id == self.active_cycle_id),
+            self.cycles[-1],
+        )
+
+    def _chart_image(self, cycle: Cycle) -> ft.Control:
+        try:
+            return ft.Image(
+                src=self.exporter.to_png(cycle),
+                fit=ft.BoxFit.CONTAIN,
+                width=760,
+                height=480,
+                error_content=ft.Text("Nie udało się wyświetlić wykresu."),
+            )
+        except ChartExportError as error:
+            logger.exception("Could not render cycle chart: {}", error)
+            return ft.Text(
+                "Wykres jest niedostępny. Zapisane obserwacje pozostają bez zmian.",
+                color=_TERRACOTTA,
+            )
+
+    def _observation_tiles(self, cycle: Cycle) -> list[ft.Control]:
+        tiles: list[ft.Control] = []
+        for observation in sorted(
+            cycle.observations,
+            key=lambda item: item.observed_on,
+            reverse=True,
+        )[:14]:
+            summary: list[str] = [_BLEEDING_LABELS[observation.bleeding]]
+            if observation.temperature_c is not None:
+                summary.append(f"{observation.temperature_c:.2f} °C")
+            if observation.mucus_sensation is not None:
+                summary.append(_SENSATION_LABELS[observation.mucus_sensation])
+            if observation.temperature_disturbances:
+                summary.append("pomiar zaburzony")
+            tiles.append(
+                self._card(
+                    ft.ListTile(
+                        title=ft.Text(observation.observed_on.isoformat()),
+                        subtitle=ft.Text(" · ".join(summary)),
+                        trailing=ft.Icon(ft.Icons.EDIT, color=_SAGE),
+                        on_click=lambda _, day=observation.observed_on: self._edit_day(
+                            cycle, day
+                        ),
+                    )
+                )
+            )
+        return tiles
+
+    def _edit_day(self, cycle: Cycle, observed_on: date) -> None:
+        self._show_observation_form(cycle, selected_date=observed_on)
+
+    def _enum_dropdown(
+        self,
+        label: str,
+        labels: Mapping[EnumType, str],
+        default: EnumType | None = None,
+    ) -> ft.Dropdown:
+        return ft.Dropdown(
+            label=label,
+            value=default.value if default else None,
+            options=[
+                ft.DropdownOption(key=value.value, text=display)
+                for value, display in labels.items()
+            ],
+        )
+
+    def _set_export_cycle(self, value: str | None) -> None:
+        self.export_cycle_id = value or ""
+
+    def _set_export_scope(self, value: str | None) -> None:
+        self.export_scope = value or "current"
+
+    def _set_export_format(self, value: str | None) -> None:
+        self.export_format = value or "pdf"
+
+    async def _on_export(self, _: Event[ft.Button]) -> None:
+        if self.storage is None:
+            self._show_message("Połącz się z Google Drive, aby wyeksportować dane.")
+            return
+        selected = (
+            [cycle for cycle in self.cycles if cycle.cycle_id == self.export_cycle_id]
+            if self.export_scope == "current"
+            else self.cycles
+        )
+        if not selected:
+            self._show_message("Wybierz cykl do eksportu.")
+            return
+        self.loading = True
+        self._render()
+        try:
+            await self._refresh_access_token()
+            extension = self.export_format
+            mime_type = "application/pdf" if extension == "pdf" else "image/png"
+            if self.export_scope == "all":
+                content = (
+                    await asyncio.to_thread(self.exporter.to_pdf_collection, selected)
+                    if extension == "pdf"
+                    else await asyncio.to_thread(
+                        self.exporter.to_png_collection, selected
+                    )
+                )
+                filename = f"wszystkie_cykle.{extension}"
+            else:
+                content = (
+                    await asyncio.to_thread(self.exporter.to_pdf, selected[0])
+                    if extension == "pdf"
+                    else await asyncio.to_thread(self.exporter.to_png, selected[0])
+                )
+                filename = f"cykl_{selected[0].cycle_id}.{extension}"
+            await asyncio.to_thread(
+                self.storage.save_export,
+                filename,
+                mime_type,
+                content,
+            )
+            self.loading = False
+            self._render()
+            self._show_message("Eksport zapisano na Dysku Google.")
+        except (DriveStorageError, RuntimeError) as error:
+            self.loading = False
+            logger.warning("Cycle export failed: {}", error)
+            self._render()
+            self._show_message(f"Nie udało się zapisać eksportu. {error}")
+
+    def _scrollable(self, controls: list[ft.Control]) -> ft.Control:
+        return ft.Container(
+            expand=True,
+            bgcolor=_BACKGROUND,
+            padding=20,
+            content=ft.Column(
+                controls,
+                scroll=ft.ScrollMode.AUTO,
+                spacing=16,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            ),
+        )
+
+    def _empty_state(
+        self,
+        title: str,
+        message: str,
+        action: ft.Control | None = None,
+    ) -> ft.Control:
+        controls: list[ft.Control] = [
+            ft.Icon(ft.Icons.INFO_OUTLINE, size=40, color=_SAGE),
+            ft.Text(title, size=20, weight=ft.FontWeight.W_600, color=_TEXT),
+            ft.Text(message, color=_MUTED),
+        ]
+        if action:
+            controls.append(action)
+        return ft.Container(
+            expand=True,
+            bgcolor=_BACKGROUND,
+            padding=24,
+            alignment=ft.Alignment.CENTER,
+            content=ft.Column(
+                controls,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                alignment=ft.MainAxisAlignment.CENTER,
+                spacing=14,
+            ),
+        )
+
+    def _card(self, content: ft.Control) -> ft.Control:
+        return ft.Card(
+            content=ft.Container(content=content, padding=16),
+            bgcolor=_CARD,
+            elevation=1,
+        )
+
+    def _show_message(self, message: str) -> None:
+        dialog: ft.AlertDialog
+        dialog = ft.AlertDialog(
+            modal=True,
+            content=ft.Text(message),
+            actions=[
+                ft.TextButton("OK", on_click=lambda _: self._close_dialog(dialog))
+            ],
+        )
+        self.page.show_dialog(dialog)
+
+    def _close_dialog(self, dialog: ft.AlertDialog) -> None:
+        dialog.open = False
+        self.page.update()
+
+
+def main(page: ft.Page) -> None:
+    """Create the RotzerCalendar application for a Flet page."""
+    RotzerCalendarApp(page)

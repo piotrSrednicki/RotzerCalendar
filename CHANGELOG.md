@@ -4,6 +4,23 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Add UI construction smoke tests for onboarding, charts, comparisons, and
+  historical-edit forms.
+- Add regression coverage for multi-cycle PNG/PDF exports and peak-aligned
+  comparisons when a cycle has no marked mucus peak.
+- Add explicit cycle rollover and historical observation edit workflows.
+- Reconcile the project structure, implementation plan, and README with the
+  features currently implemented and the outstanding Android OAuth/method-review
+  blockers.
+- Add Flet onboarding, four-tab navigation, observation editing, history, and
+  Drive-backed PNG/PDF chart export workflows.
+- Add Google Drive folder, versioned index, cycle JSON, and upload services with
+  mocked persistence tests.
+- Bundle the OFL-licensed Noto Sans font and use it in the app and chart exports.
+- Add Pillow and ReportLab for raster and PDF chart generation.
+- Add validated, versioned cycle and daily-observation domain models with
+  serialization tests.
+- Add IMPLEMENTATION_PLAN.md as a future roadmap for staged app implementation.
 - Move method-specific Rötzer terminology, observations, and calculation
   conventions to ROTZER_METHOD.md and link it from the project specification.
 - Move the recommended project structure to PROJECT_STRUCTURE.md and link it

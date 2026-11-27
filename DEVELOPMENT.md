@@ -40,6 +40,27 @@ make format
 `make format` applies Ruff formatting; the other checks do not modify source
 files.
 
+## Google Drive authentication
+
+The Drive client accepts an OAuth access token from Flet and requests the
+`drive.file` scope. For local desktop development, configure
+`GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the process
+environment. `GOOGLE_OAUTH_REDIRECT_URL` is optional and defaults to
+`http://localhost:8550/oauth_callback`.
+
+This Flet OAuth provider requires a client secret and is not a safe Android
+release flow. Never embed or package the secret in the Android app. Android
+authentication and live Drive validation remain blocked until a supported
+secret-safe flow is selected and tested. Tests use a mocked Drive transport and
+do not require Google credentials.
+
+## Android builds
+
+The `make build-apk` and `make build-aab` targets delegate to Flet. They require
+a valid Flutter SDK and Android build toolchain. An APK build has not yet been
+validated; in the current environment Flet reports that Flutter is missing or
+invalid.
+
 ## Dependency management
 
 Use the Make targets to manage dependencies with uv. Set `PACKAGE` to the

@@ -1,0 +1,171 @@
+# RotzerCalendar Future Implementation Plan
+
+> **Status: In progress.** The app has validated cycle/observation models,
+> Google Drive JSON storage, an initial Flet UI, historical observation editing,
+> cycle history/comparison, and PNG/PDF exports. Android OAuth, method
+> calculations, reminders, privacy/compliance, and release validation remain
+> incomplete.
+
+## Problem and approach
+
+The product specification describes a Polish-language Android
+fertility-awareness app with Google Drive as its only persistent store. The
+repository now contains the first data, storage, UI, and export slices. Continue
+in vertical slices, validating platform-specific behavior and preserving the
+Drive-only persistence contract.
+
+Method-specific classifications and calculation behavior must be grounded in
+reviewed source material documented in `ROTZER_METHOD.md`. The user-facing AI
+chatbot is a later phase, not part of the initial usable app. Prepare reviewed
+method-reference content for possible future retrieval/input, but do not
+generate medical or fertility advice from unverified material.
+
+## Scope decisions and constraints
+
+- Implement the requirements in `PROJECT_SPEC.md`, `UI_DESIGN.md`,
+  `ROTZER_METHOD.md`, and `PROJECT_STRUCTURE.md`.
+- Persist cycle records, observations, and app index data in the user's Google
+  Drive only. Do not add a local database or offline write queue.
+- Require Google sign-in and Drive connectivity to access and save the user's
+  data. Surface read/write errors without presenting unsaved data as saved.
+- Support editing historical cycles and observations.
+- Use one sans-serif font, one light Material 3 theme, Polish (`pl-PL`) UI, and
+  the documented four-tab navigation.
+- Treat the current method document as a requirements reference, not a medical
+  authority. Before finalizing algorithmic method guidance, verify authoritative
+  supporting material, resolve conflicts with a qualified reviewer, and update
+  the reference with provenance.
+- Keep the chatbot and AI-generated user guidance outside the initial release.
+  Revisit them only after reliable, reviewed source content and safety
+  requirements exist.
+
+## Implementation workstreams
+
+### Current implementation status
+
+| Workstream | Status | Implemented / remaining |
+|---|---|---|
+| Foundation and product contracts | Partial | Typed, validated cycle and observation models with versioned JSON; no classification/calculation models yet. |
+| Method reference and calculation domain | Blocked | No fertility classifications or Rötzer calculations; authoritative sources and qualified review are needed first. |
+| Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index, cycle, and export operations; a secret-safe Android OAuth flow and live Android validation are outstanding. |
+| Application shell and onboarding | Partial | Polish Flet shell, light theme, one sans-serif font, four destinations, disclaimer, and sign-in entry point; Android auth is not release-ready. |
+| Observation entry and editable charts | Partial | Daily observation forms, historical upsert, cycle rollover, and charts; no method rows or rule assistance. |
+| Cycle history and comparison | Partial | History, 2–3 cycle selection, day/peak alignment, and overlays; no computed comparison metrics. |
+| Settings, reminders, and exports | Partial | PNG/PDF single/all-cycle exports uploaded to Drive; reminders and complete account/settings workflows remain. |
+| Privacy, compliance, and release readiness | Not started | Privacy policy, Play requirements review, Android build/device testing, and release validation remain. |
+
+### 1. Foundation and product contracts
+
+- Reconcile the product specification, UI design, method reference, and
+  recommended structure; resolve contradictory or incomplete requirements.
+- Define typed cycle, daily-observation, temperature-disturbance,
+  classification, and calculation-result models.
+- Establish validation, serialization versioning, date/time handling, and
+  error types suitable for Drive-backed persistence.
+- Replace placeholder tests with model and serialization tests.
+
+### 2. Method reference and calculation domain
+
+- Collect authoritative supporting Rötzer material, record its origin, and
+  obtain appropriate expert review before treating it as authoritative.
+- Refine `ROTZER_METHOD.md` with source/provenance notes and resolve
+  discrepancies before implementing rules.
+- Implement deterministic cycle metrics, chart calculations, disturbed
+  temperature exclusion, and non-diagnostic rule-assistance results.
+- Add boundary, missing-data, edited-history, and regression tests. Keep
+  calculations separate from UI and distinguish calculated values from
+  observations.
+
+### 3. Google authentication and Drive-only persistence
+
+- Select and verify a supported Android/Flet Google OAuth flow with the
+  least-required `drive.file` scope, redirect handling, token lifecycle, and
+  secure credential handling.
+- Implement Drive folder discovery/creation and a versioned JSON index plus
+  per-cycle data files as specified.
+- Implement read, create, update, and export operations with explicit error
+  reporting, safe update behavior, and recovery from malformed or missing
+  files. Do not silently fall back to a local database.
+- Test using mocked Drive/auth boundaries; document any live OAuth setup needed
+  for Android validation.
+
+### 4. Application shell and onboarding
+
+- Replace the placeholder entry point with the app shell, configured Polish
+  locale, single sans-serif font, light Material 3 theme, and four persistent
+  navigation destinations.
+- Implement disclaimer acknowledgement, Google sign-in, folder setup or
+  restore, loading/error/disconnected states, and navigation gating until Drive
+  is ready.
+- Add UI tests for app shell, onboarding states, navigation, and accessibility
+  labels.
+
+### 5. Observation entry and editable charts
+
+- Implement daily entry and editing for all required observation categories,
+  including fast temperature controls and optional advanced indicators.
+- Implement current-cycle and full-cycle chart pages, aligned method rows,
+  disturbance markers, rule assistance, and selecting any date to edit.
+- Ensure writes reach Drive before showing success; reflect recalculated
+  statistics after historical edits.
+- Add tests for UI interactions and Drive-backed create/update workflows.
+
+### 6. Cycle history and comparison
+
+- Implement chronological cycle list, summaries, completed/current states, and
+  direct access to older cycle charts and editing.
+- Implement two/three-cycle selection, supported chart alignments, legends,
+  comparison metrics, and clear incomplete-data states.
+- Add UI and domain tests for empty histories, incomplete cycles, and
+  historical edits.
+
+### 7. Settings, reminders, and exports
+
+- Implement Drive/account status, measurement defaults, reminder settings,
+  app/method information, and privacy/disclaimer links.
+- Implement PNG/PDF export for an individual cycle and all cycles, saving
+  exports to the user's Drive folder and showing progress and failures.
+- Validate Android notification and file/export behavior on target devices.
+
+### 8. Privacy, compliance, and release readiness
+
+- Prepare a privacy policy consistent with Drive-only storage, OAuth scopes,
+  export behavior, and no developer-server storage.
+- Verify current Play Console health-app declarations, target SDK/API
+  requirements, and account/testing requirements at release time.
+- Build and smoke-test the Android App Bundle; verify onboarding,
+  authentication, Drive CRUD, historical editing, exports, and error states on
+  Android.
+- Run `make static-analysis`, resolve relevant failures, and document build,
+  OAuth configuration, and release steps in project documentation.
+
+## Key risks and dependencies
+
+- **Method correctness:** Existing method content requires verification
+  against authoritative source material. Calculation behavior must wait for
+  source review and, where possible, qualified review.
+- **Android OAuth and Drive API:** Flet/mobile redirect and credential
+  requirements may constrain implementation. Confirm the supported flow before
+  committing to an authentication design.
+- **No local persistence:** Drive outages prevent saved-data access and writes.
+  The UI must communicate this honestly and protect unsaved edits within the
+  active interaction only.
+- **Android exports/reminders:** Validate platform permissions and lifecycle
+  behavior with the selected Flet version and target SDK.
+- **Chatbot deferred:** AI retrieval, prompt policy, privacy, evaluation, and
+  safety requirements require a separate scoped plan once approved reference
+  content is available.
+
+## Suggested acceptance gates
+
+- Domain/calculation tests pass with reviewed input cases and explicit boundary
+  behavior.
+- Mocked Drive tests cover folder/index/cycle operations, update failures, and
+  malformed data without local-database fallback.
+- UI tests demonstrate onboarding, all navigation destinations, adding and
+  editing current and older observations, comparisons, and clear unavailable
+  data states.
+- Android smoke testing confirms real sign-in, Drive restore/CRUD, chart
+  editing, reminders, and PNG/PDF export.
+- Privacy, Play compliance, Android build, and `make static-analysis` checks are
+  complete before release.

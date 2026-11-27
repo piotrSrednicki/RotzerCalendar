@@ -1,7 +1,8 @@
-# Recommended Project Structure
+# Project Structure
 
-The tree below shows the recommended repository layout. Application modules
-and assets under `src/rotzercalendar/` are planned locations for implementation.
+The tree below reflects the current repository. Method calculations,
+independent screen modules, and Android release assets remain future work; the
+implemented UI is currently composed in `app.py`.
 
 ```text
 RotzerCalendar/
@@ -11,11 +12,12 @@ RotzerCalendar/
 ├── AGENTS.md                          # Coding and agent instructions
 ├── CHANGELOG.md                       # Project change history
 ├── DEVELOPMENT.md                     # Developer setup, checks, and workflows
+├── IMPLEMENTATION_PLAN.md             # Implementation roadmap and current status
 ├── Makefile                           # Development and dependency-management commands
 ├── README.md                          # User-facing app overview and usage
 ├── PROJECT_SPEC.md                    # Product and software requirements specification
-├── PROJECT_STRUCTURE.md               # Recommended repository layout
-├── ROTZER_METHOD.md                   # Rötzer terminology, observation categories, and calculation reference
+├── PROJECT_STRUCTURE.md               # Current repository layout
+├── ROTZER_METHOD.md                   # Rötzer terminology and calculation reference
 ├── UI_DESIGN.md                       # Detailed page-by-page UI and interaction design
 ├── main.py                            # Application launch entry point
 ├── pyproject.toml                     # Package metadata, dependencies, and tool settings
@@ -24,36 +26,29 @@ RotzerCalendar/
 ├── src/
 │   └── rotzercalendar/                # Application package
 │       ├── __init__.py                # Package initialization and public entry point
-│       ├── models/                    # Cycle, observation, and rule-domain models
-│       │   ├── cycle.py               # Cycle and daily-observation data models
-│       │   └── rotzer_rules.py        # Rötzer chart and rule calculations
+│       ├── models/                    # Cycle and observation domain models
+│       │   ├── __init__.py            # Domain model package
+│       │   └── cycle.py               # Cycle and daily-observation data models
 │       ├── services/                  # Google Drive and export integrations
-│       │   ├── drive_storage.py       # Read and write app data in Google Drive
-│       │   ├── gdrive_sync.py         # Google OAuth and Drive folder/file operations
-│       │   └── pdf_export.py          # Export cycle charts as PDF
-│       └── ui/                        # Flet screens and interaction components
-│           ├── chart_view.py          # Current-cycle chart and observations
-│           ├── entry_sheet.py         # Daily observation entry and editing
-│           ├── cycles_view.py         # Cycle history and statistics
-│           ├── compare_view.py        # Cycle comparison and overlaid charts
-│           └── settings_view.py       # Drive connection, reminders, and disclaimers
+│       │   ├── __init__.py            # Integration package
+│       │   ├── chart_export.py        # Cycle, comparison, PNG, and PDF chart exports
+│       │   ├── cycle_workflow.py      # Cycle rollover and historical observation updates
+│       │   └── drive_storage.py       # Google Drive API and cycle storage
+│       └── ui/                        # Flet app shell and interaction workflows
+│           ├── __init__.py            # UI package
+│           └── app.py                 # Onboarding, navigation, and observation workflows
 ├── tests/
 │   ├── models/                        # Tests mirroring src/rotzercalendar/models/
-│   │   ├── test_cycle.py              # Cycle and daily-observation model tests
-│   │   └── test_rotzer_rules.py       # Rötzer rule calculation tests
+│   │   └── test_cycle.py              # Cycle and daily-observation model tests
 │   ├── services/                      # Tests mirroring src/rotzercalendar/services/
-│   │   ├── test_drive_storage.py      # Google Drive data storage tests
-│   │   ├── test_gdrive_sync.py         # OAuth and Drive sync tests
-│   │   └── test_pdf_export.py          # PDF export tests
+│   │   ├── test_chart_export.py       # PNG/PDF chart and comparison tests
+│   │   ├── test_cycle_workflow.py     # Historical edits and cycle rollover tests
+│   │   └── test_drive_storage.py      # Google Drive data storage tests
 │   ├── ui/                            # Tests mirroring src/rotzercalendar/ui/
-│   │   ├── test_chart_view.py         # Chart screen tests
-│   │   ├── test_entry_sheet.py        # Observation entry and editing tests
-│   │   ├── test_cycles_view.py        # Cycle history screen tests
-│   │   ├── test_compare_view.py       # Cycle comparison screen tests
-│   │   └── test_settings_view.py      # Settings screen tests
+│   │   └── test_app.py                # Flet view construction smoke tests
 │   └── test_placeholder.py            # Existing pytest placeholder
 └── assets/
-    ├── icon.png                       # Application icon
     └── fonts/
+        ├── OFL.txt                    # Font license
         └── SansSerif-Regular.ttf      # App's only font; supports Polish diacritics
 ```

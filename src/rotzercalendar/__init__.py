@@ -1,10 +1,13 @@
 import flet as ft
 
+from rotzercalendar.ui.app import main as create_app
+
 
 def main(page: ft.Page) -> None:
-    page.title = "RotzerCalendar"
-    page.add(ft.Text("Hello from Flet!"))
+    """Run the RotzerCalendar page."""
+    create_app(page)
 
 
 def run() -> None:
-    ft.run(main)
+    """Start Flet with the stable OAuth callback port."""
+    ft.run(main, port=8550)

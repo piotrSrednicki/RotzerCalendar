@@ -1,26 +1,24 @@
 # RotzerCalendar Future Implementation Plan
 
-> **Status: Future plans.** This document describes work that has not started.
-> Implementation and adding this plan to the repository will happen only after
-> the plan is approved.
+> **Status: In progress.** Validated cycle/observation models, Google Drive JSON
+> storage, a Polish Flet UI, historical editing, cycle history/comparison, and
+> PNG/PDF exports are implemented. Android OAuth, method calculations,
+> reminders, privacy/compliance, and release validation remain incomplete.
 
 ## Required project-file deliverable
 
-The first approved action is to add this plan itself to the repository root as
-`IMPLEMENTATION_PLAN.md`. Update `PROJECT_STRUCTURE.md` to list it and
-`CHANGELOG.md` to record it. This deliverable adds planning documentation only;
-it does not begin implementation of the app.
+The plan has been added to the repository root as `IMPLEMENTATION_PLAN.md`.
+`PROJECT_STRUCTURE.md` and `CHANGELOG.md` have been updated to reference it.
+Implementation proceeds in the workstreams below.
 
 ## Problem and approach
 
-The repository is currently a small Flet placeholder, while the product
-specification describes a Polish-language Android fertility-awareness app with
-Google Drive as its only persistent store. Implement the app in vertical slices:
-establish typed domain models and deterministic rule calculations, build and
-test Drive-only storage and authentication, deliver the light-theme mobile UI,
-then complete exports, privacy/compliance documentation, packaging, and release
-validation. Keep method-specific classifications and calculation behavior
-grounded in reviewed source material documented in `ROTZER_METHOD.md`.
+The product specification describes a Polish-language Android
+fertility-awareness app with Google Drive as its only persistent store. The
+repository contains the first data, storage, UI, and export slices. Continue
+implementation incrementally, grounding method-specific classifications and
+calculation behavior in reviewed source material documented in
+`ROTZER_METHOD.md`.
 
 The user-facing AI chatbot is a later phase, not part of the initial usable app.
 Prepare reviewed method-reference content for possible future retrieval/input,
