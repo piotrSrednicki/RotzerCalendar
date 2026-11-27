@@ -26,6 +26,7 @@ class FakePage:
         self.bgcolor = ""
         self.padding = 0
         self.locale_configuration: ft.LocaleConfiguration | None = None
+        self.platform = ft.PagePlatform.WINDOWS
 
     def add(self, *controls: ft.Control) -> None:
         self.controls.extend(controls)
@@ -171,3 +172,68 @@ def test_settings_save_persists_measurement_defaults(
         default_measurement_time=time(7, 15),
         default_temperature_site=TemperatureSite.RECTUM,
     )
+
+
+def test_android_sign_in_uses_native_authorization_bridge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        def __init__(self, access_token: str) -> None:
+            self.access_token = access_token
+
+    class FakeStorage:
+        def __init__(self, client: FakeClient) -> None:
+            self.client = client
+
+        def list_cycles(self) -> list[Cycle]:
+            return []
+
+        def load_preferences(self) -> UserPreferences:
+            return UserPreferences()
+
+    async def authorize() -> str:
+        return "native-access-token"
+
+    monkeypatch.setattr("rotzercalendar.ui.app.authorize_drive_access", authorize)
+    monkeypatch.setattr("rotzercalendar.ui.app.GoogleDriveClient", FakeClient)
+    monkeypatch.setattr("rotzercalendar.ui.app.GoogleDriveStorage", FakeStorage)
+    page = FakePage()
+    page.platform = ft.PagePlatform.ANDROID
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.disclaimer_accepted = True
+
+    asyncio.run(app._on_sign_in(cast(Event[ft.Button], None)))
+
+    assert isinstance(app.storage, FakeStorage)
+    assert app.storage.client.access_token == "native-access-token"
+    assert app.loading is False
+    assert app.selected_tab == 0
+
+
+def test_android_drive_token_refresh_uses_native_authorization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        def __init__(self) -> None:
+            self.access_token = ""
+
+        def set_access_token(self, access_token: str) -> None:
+            self.access_token = access_token
+
+    class FakeStorage:
+        def __init__(self) -> None:
+            self.client = FakeClient()
+
+    async def authorize() -> str:
+        return "refreshed-native-token"
+
+    monkeypatch.setattr("rotzercalendar.ui.app.authorize_drive_access", authorize)
+    page = FakePage()
+    page.platform = ft.PagePlatform.ANDROID
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    storage = FakeStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+
+    asyncio.run(app._refresh_access_token())
+
+    assert storage.client.access_token == "refreshed-native-token"

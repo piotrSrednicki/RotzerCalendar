@@ -4,6 +4,15 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Add an Android Flutter plugin and Python bridge for native Google Drive
+  authorization, using only the `drive.file` scope and no packaged client secret.
+- Route Android sign-in and token refresh through the native authorization
+  plugin; retain Flet OAuth only for local desktop development.
+- Record Android build validation as blocked before compilation because the
+  automatic JDK download failed certificate verification; do not bypass TLS.
+- Document the Android OAuth decision: replace the secret-requiring Flet Google
+  provider with a native AuthorizationClient bridge using an Android-specific
+  OAuth client and the Drive file scope.
 - Rebuild a missing Google Drive cycle index from intact cycle files and fail
   explicitly if recovery encounters invalid cycle data.
 - Add explicit Google Play, privacy-policy, account/data deletion, Android OAuth,

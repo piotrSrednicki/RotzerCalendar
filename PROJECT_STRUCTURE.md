@@ -20,6 +20,18 @@ RotzerCalendar/
 ├── PROJECT_STRUCTURE.md               # Current repository layout
 ├── ROTZER_METHOD.md                   # Rötzer terminology and calculation reference
 ├── UI_DESIGN.md                       # Detailed page-by-page UI and interaction design
+├── native/
+│   └── rotzer_drive_auth/             # Flutter Android authorization plugin
+│       ├── android/
+│       │   └── src/main/kotlin/...    # Google AuthorizationClient bridge
+│       ├── lib/                       # Flutter plugin package entry point
+│       └── pubspec.yaml               # Native plugin package metadata
+├── native/
+│   └── rotzer_drive_auth/             # Flutter Android authorization plugin
+│       ├── android/
+│       │   └── src/main/kotlin/...    # Google AuthorizationClient bridge
+│       ├── lib/                       # Flutter plugin package entry point
+│       └── pubspec.yaml               # Native plugin package metadata
 ├── main.py                            # Application launch entry point
 ├── pyproject.toml                     # Package metadata, dependencies, and tool settings
 ├── ruff.toml                          # Ruff linting and formatting configuration
@@ -33,6 +45,7 @@ RotzerCalendar/
 │       │   └── preferences.py         # User measurement-entry defaults
 │       ├── services/                  # Google Drive and export integrations
 │       │   ├── __init__.py            # Integration package
+│       │   ├── android_authorization.py # Native Android authorization bridge
 │       │   ├── chart_export.py        # Cycle, comparison, PNG, and PDF chart exports
 │       │   ├── cycle_workflow.py      # Cycle rollover and historical observation updates
 │       │   └── drive_storage.py       # Google Drive API and cycle storage
@@ -44,6 +57,7 @@ RotzerCalendar/
 │   │   ├── test_cycle.py              # Cycle and daily-observation model tests
 │   │   └── test_preferences.py        # User preference validation and serialization
 │   ├── services/                      # Tests mirroring src/rotzercalendar/services/
+│   │   ├── test_android_authorization.py # Native authorization bridge contract tests
 │   │   ├── test_chart_export.py       # PNG/PDF chart and comparison tests
 │   │   ├── test_cycle_workflow.py     # Historical edits and cycle rollover tests
 │   │   └── test_drive_storage.py      # Google Drive data storage tests

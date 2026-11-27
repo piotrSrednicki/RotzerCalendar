@@ -10,7 +10,9 @@ queue. Android reminders are not yet available.
 The app does not yet calculate or provide Rötzer-method fertility
 classifications. Those calculations are gated on review of authoritative
 materials and qualified review. Android Google sign-in and release validation
-also remain incomplete; do not ship a Google OAuth client secret in an APK.
+are not yet verified: the native Android authorization bridge is implemented,
+but the APK build is blocked on this machine by a TLS certificate verification
+failure during JDK download. Do not ship a Google OAuth client secret in an APK.
 
 See [PROJECT_SPEC.md](PROJECT_SPEC.md) for product requirements,
 [UI_DESIGN.md](UI_DESIGN.md) for the interface, and

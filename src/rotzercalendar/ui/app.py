@@ -28,6 +28,10 @@ from rotzercalendar.models.cycle import (
     TemperatureSite,
 )
 from rotzercalendar.models.preferences import UserPreferences
+from rotzercalendar.services.android_authorization import (
+    AndroidAuthorizationError,
+    authorize_drive_access,
+)
 from rotzercalendar.services.chart_export import ChartExportError, CycleChartExporter
 from rotzercalendar.services.cycle_workflow import start_cycle, upsert_observation
 from rotzercalendar.services.drive_storage import (
@@ -1100,18 +1104,22 @@ class RotzerCalendarApp:
             return
         authorization = self.page.auth
         if authorization is None:
+            self.loading = False
             self._show_message("Logowanie Google nie zwróciło autoryzacji.")
+            self._render()
             return
         try:
             token = await authorization.get_token()
             self.storage = GoogleDriveStorage(GoogleDriveClient(token.access_token))
             await self._refresh_cycles()
             await self._refresh_preferences()
+            self.loading = False
             self.selected_tab = 0
             self._render()
-        except DriveStorageError as error:
+        except (DriveStorageError, AndroidAuthorizationError) as error:
             logger.warning("Google Drive initialization failed: {}", error)
             self.storage = None
+            self.loading = False
             self._show_message(f"Nie udało się odczytać danych z Dysku Google. {error}")
             self._render()
 
@@ -1160,6 +1168,27 @@ class RotzerCalendarApp:
         if not self.disclaimer_accepted:
             self._show_message("Przed połączeniem konta zaakceptuj informację.")
             return
+        if self.page.platform == ft.PagePlatform.ANDROID:
+            self.loading = True
+            self._render()
+            try:
+                access_token = await authorize_drive_access()
+                self.storage = GoogleDriveStorage(GoogleDriveClient(access_token))
+                self.cycles = await asyncio.to_thread(self.storage.list_cycles)
+                self.preferences = await asyncio.to_thread(
+                    self.storage.load_preferences
+                )
+                self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
+                self.loading = False
+                self.selected_tab = 0
+                self._render()
+            except (AndroidAuthorizationError, DriveStorageError) as error:
+                logger.warning("Native Google authorization failed: {}", error)
+                self.storage = None
+                self.loading = False
+                self._render()
+                self._show_message(f"Nie udało się połączyć z Google Drive. {error}")
+            return
         if self.provider is None:
             self._show_message(
                 "Brak konfiguracji OAuth. Nie umieszczaj sekretu OAuth w publicznym "
@@ -1189,7 +1218,8 @@ class RotzerCalendarApp:
         self.cycles = []
         self.preferences = UserPreferences()
         self.active_cycle_id = None
-        self.page.logout()
+        if self.page.platform != ft.PagePlatform.ANDROID:
+            self.page.logout()
         self._render()
 
     async def _on_logout(self, _: Event[ft.Page]) -> None:
@@ -1208,10 +1238,16 @@ class RotzerCalendarApp:
             self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
 
     async def _refresh_access_token(self) -> None:
-        if self.storage is None or self.page.auth is None:
+        if self.storage is None:
             raise DriveStorageError("Google Drive is not connected.")
-        token = await self.page.auth.get_token()
-        self.storage.client.set_access_token(token.access_token)
+        if self.page.platform == ft.PagePlatform.ANDROID:
+            access_token = await authorize_drive_access()
+        else:
+            if self.page.auth is None:
+                raise DriveStorageError("Google Drive is not connected.")
+            token = await self.page.auth.get_token()
+            access_token = token.access_token
+        self.storage.client.set_access_token(access_token)
 
     def _on_tab_change(self, event: Event[ft.NavigationBar]) -> None:
         self.selected_tab = int(event.control.selected_index)

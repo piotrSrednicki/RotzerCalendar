@@ -28,6 +28,12 @@ files = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.flet.android]
+dependencies = ["pyjnius"]
+
+[tool.flet.flutter.dependencies.rotzer_drive_auth]
+path = "native/rotzer_drive_auth"
+
 [dependency-groups]
 dev = [
     "mypy>=2.4.1",

@@ -42,17 +42,25 @@ files.
 
 ## Google Drive authentication
 
-The Drive client accepts an OAuth access token from Flet and requests the
-`drive.file` scope. For local desktop development, configure
+The Drive client accepts an OAuth access token and requests the `drive.file`
+scope. For local desktop development only, Flet's Google OAuth provider can be
+configured with
 `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` in the process
 environment. `GOOGLE_OAUTH_REDIRECT_URL` is optional and defaults to
 `http://localhost:8550/oauth_callback`.
 
 This Flet OAuth provider requires a client secret and is not a safe Android
 release flow. Never embed or package the secret in the Android app. Android
-authentication and live Drive validation remain blocked until a supported
-secret-safe flow is selected and tested. Tests use a mocked Drive transport and
-do not require Google credentials.
+authorization must use Google's native `AuthorizationClient` with a separate
+Android OAuth client configured for the package name and signing-certificate
+SHA-1. The bridge is implemented as a local Flutter plugin under
+`native/rotzer_drive_auth/` and configured in `pyproject.toml`; its Kotlin
+authorization behavior still requires a successful Android build and device
+validation. Do not substitute an embedded web view, custom URI redirect, or
+loopback redirect for Android OAuth. See [Google's Android authorization
+guidance](https://developer.android.com/identity/authorization) and [OAuth
+client policy](https://developers.google.com/identity/protocols/oauth2/policies).
+Tests use a mocked Drive transport and do not require Google credentials.
 
 User measurement defaults are stored as versioned JSON in
 `Karta_Rotzera_NPR/settings.json` in Google Drive. New observation forms use
@@ -63,8 +71,11 @@ until the user saves preferences.
 
 The `make build-apk` and `make build-aab` targets delegate to Flet. They require
 a valid Flutter SDK and Android build toolchain. An APK build has not yet been
-validated; in the current environment Flet reports that Flutter is missing or
-invalid.
+validated. In the current environment Flet detected a missing/invalid Flutter
+SDK and then its automatic JDK download failed TLS certificate verification
+(`CERTIFICATE_VERIFY_FAILED`). Do not disable certificate checks; configure a
+valid trusted certificate chain or install the required JDK/Flutter SDK through
+the normal trusted system setup before retrying.
 
 ## Dependency management
 

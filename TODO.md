@@ -1,7 +1,10 @@
 - Dodać do repo dokumenty z wiedzą na temat metody rotzera, zdecydować w jakim formacie powinny być (np. dokument co dostaliśmy od babki) jako późniejszy input dla chatbota AI w aplikacji
 - tutorial
-- Zweryfikować bezpieczny przepływ OAuth dla Androida i przetestować rzeczywisty dostęp do Google Drive.
+- Zweryfikować natywny przepływ OAuth dla Androida przez build aplikacji i test rzeczywistego dostępu do Google Drive.
+- Skonfigurować Android OAuth client dla nazwy pakietu i certyfikatu podpisującego; nie umieszczać sekretu klienta w APK.
 - Sprawdzić wymagania Google Play dotyczące usuwania kont i danych dla finalnego modelu logowania; wdrożyć wymagane usuwanie, jeśli ma zastosowanie.
 - Uzupełnić i opublikować politykę prywatności po przeglądzie prawnym, weryfikacji zachowania aplikacji oraz danych administratora; dodać link w aplikacji i w Google Play.
 - Przygotować deklarację Health apps (Period Tracking), formularz Data safety i pozostałe wymagane deklaracje na podstawie zachowania wydania oraz wszystkich SDK.
 - Zweryfikować target API 36+ w zbudowanym pakiecie Android; spełnić wymagania testów zamkniętych, jeśli dotyczą konta deweloperskiego.
+
+- Jeśli nie jest możliwe sensowne zrobienie połączenia z google drive, zrezygnować z pomysłu i przejść na local db albo jakieś inne rozwiązanie zdalne, do przemyślenia

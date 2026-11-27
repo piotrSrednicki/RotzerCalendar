@@ -53,6 +53,12 @@ places.
 
 - Use the `https://www.googleapis.com/auth/drive.file` scope instead of full Drive access.
 - The intended user-facing permission description is that the app can view and manage files it creates.
+- The Android app must use a supported native Google authorization flow and
+  Android OAuth client; it must not bundle a client secret or use an embedded
+  web-view OAuth workaround. The current Flet `GoogleOAuthProvider` requires a
+  client secret and is not an approved Android implementation. See
+  [Google's Android authorization guidance](https://developer.android.com/identity/authorization)
+  and [OAuth client policy](https://developers.google.com/identity/protocols/oauth2/policies).
 
 ### One-tap onboarding
 

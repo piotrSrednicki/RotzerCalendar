@@ -47,8 +47,8 @@ generate medical or fertility advice from unverified material.
 |---|---|---|
 | Foundation and product contracts | Partial | Typed, validated cycle, observation, and preference models with versioned JSON; no classification/calculation models yet. |
 | Method reference and calculation domain | Blocked | No fertility classifications or Rötzer calculations; authoritative sources and qualified review are needed first. |
-| Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index recovery from intact cycle files, cycle, preference, and export operations; a secret-safe Android OAuth flow and live Android validation are outstanding. |
-| Application shell and onboarding | Partial | Polish Flet shell, light theme, one sans-serif font, four destinations, disclaimer, and sign-in entry point; Android auth is not release-ready. |
+| Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index recovery from intact cycle files, cycle, preference, and export operations. The Flet `GoogleOAuthProvider` is not used on Android; a native `AuthorizationClient` Flutter plugin is implemented, but Android compilation is blocked because the environment's JDK download failed TLS certificate verification; device validation remains outstanding. |
+| Application shell and onboarding | Partial | Polish Flet shell, light theme, one sans-serif font, four destinations, disclaimer, and sign-in entry point; native Android sign-in is wired but not build/device-validated. |
 | Observation entry and editable charts | Partial | Daily observation forms, historical upsert, cycle rollover, and charts; no method rows or rule assistance. |
 | Cycle history and comparison | Partial | History, 2–3 cycle selection, day/peak alignment, and overlays; no computed comparison metrics. |
 | Settings, reminders, and exports | Partial | Measurement defaults persist in Drive and prefill entry; PNG/PDF exports are uploaded to Drive. Android reminders and complete account/settings workflows remain. |
@@ -78,16 +78,29 @@ generate medical or fertility advice from unverified material.
 
 ### 3. Google authentication and Drive-only persistence
 
-- Select and verify a supported Android/Flet Google OAuth flow with the
-  least-required `drive.file` scope, redirect handling, token lifecycle, and
-  secure credential handling.
+- Do not use Flet's built-in `GoogleOAuthProvider` for Android: its constructor
+  requires a client secret, and an Android APK cannot keep that secret
+  confidential. Do not ship a web client secret in app configuration or the
+  package.
+- A native Android authorization bridge using Google's `AuthorizationClient`
+  for the `drive.file` scope is implemented in
+  `native/rotzer_drive_auth/`. Configure a separate Android OAuth client with
+  the final package name and signing-certificate SHA-1; pass short-lived access
+  tokens to the Python Drive client without persisting them in app data or logs.
+- Preserve the Drive client boundary so that access tokens can be refreshed or
+  reacquired through the native bridge before each Drive operation. Surface
+  revoked permission, token expiry, and authorization cancellation explicitly.
+- Do not implement Google sign-in in an embedded web view, Android custom URI
+  redirect flow, or loopback redirect as a workaround; Google documents these
+  paths as disallowed or deprecated for Android/mobile use.
 - Implement Drive folder discovery/creation and a versioned JSON index plus
   per-cycle data files as specified.
 - Implement read, create, update, and export operations with explicit error
   reporting, safe update behavior, and recovery from malformed or missing
   files. Do not silently fall back to a local database.
-- Test using mocked Drive/auth boundaries; document any live OAuth setup needed
-  for Android validation.
+- Test using mocked Drive/auth boundaries; compile the plugin, document
+  package/SHA-1 OAuth setup, and complete live sign-in and Drive validation on
+  Android before release.
 
 ### 4. Application shell and onboarding
 
@@ -159,9 +172,12 @@ generate medical or fertility advice from unverified material.
 - **Method correctness:** Existing method content requires verification
   against authoritative source material. Calculation behavior must wait for
   source review and, where possible, qualified review.
-- **Android OAuth and Drive API:** Flet/mobile redirect and credential
-  requirements may constrain implementation. Confirm the supported flow before
-  committing to an authentication design.
+- **Android OAuth and Drive API:** The current Flet Google provider requires a
+  client secret. Google's Android guidance recommends `AuthorizationClient` for
+  Drive authorization and an Android OAuth client. A native bridge is
+  implemented but still needs to compile and pass real device testing. Current
+  APK build is blocked before compilation because the automatic JDK download
+  fails local TLS certificate verification; do not bypass certificate checks.
 - **No local persistence:** Drive outages prevent saved-data access and writes.
   The UI must communicate this honestly and protect unsaved edits within the
   active interaction only.
@@ -177,6 +193,9 @@ generate medical or fertility advice from unverified material.
   behavior.
 - Mocked Drive tests cover folder/index/cycle operations, update failures, and
   malformed data without local-database fallback.
+- Android authorization uses the native Google authorization API and a
+  platform-specific client; no client secret is packaged, and access-token
+  refresh/revocation/cancellation behavior is exercised on device.
 - UI tests demonstrate onboarding, all navigation destinations, adding and
   editing current and older observations, comparisons, and clear unavailable
   data states.
