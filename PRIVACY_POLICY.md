@@ -71,10 +71,14 @@ Dysku. Użytkownik może również cofnąć aplikacji dostęp w ustawieniach kon
 Google; po cofnięciu dostępu aplikacja nie będzie mogła odczytywać ani zapisywać
 tych plików.
 
-Aktualna aplikacja nie ma funkcji usuwania wszystkich danych ani konta.
-Użytkownik może ręcznie usunąć folder aplikacji i pliki z Dysku Google.
-Mechanizm usuwania w aplikacji, w tym potwierdzenie zakresu usunięcia i sposób
-obsługi próśb o usunięcie, należy ustalić przed wydaniem.
+Aktualna aplikacja loguje użytkownika przez Google i nie tworzy osobnego konta
+RotzerCalendar. Nie udostępnia też funkcji usuwania danych z poziomu aplikacji.
+Użytkownik może ręcznie usunąć folder aplikacji i pliki z Dysku Google. Przed
+wydaniem należy sprawdzić, czy finalny sposób logowania i model konta podlegają
+wymaganiom Google Play dotyczącym usuwania kont; jeśli tak, zapewnić wymagane
+usuwanie konta i powiązanych danych w aplikacji oraz poza nią. Niezależnie od
+tego należy ustalić sposób obsługi próśb o usunięcie danych oraz potwierdzenie
+zakresu usunięcia.
 
 ## 6. Bezpieczeństwo
 
@@ -111,7 +115,11 @@ i jak będzie wskazywana data jej wejścia w życie.
   zachowanie pamięci podręcznej na docelowym urządzeniu.
 - Ustal proces realizacji próśb użytkowników, usuwania danych oraz procedurę
   incydentów i retencję ewentualnych danych technicznych.
+- Sprawdź wymagania Google Play dotyczące usuwania kont w odniesieniu do
+  finalnego modelu logowania; nie deklaruj usuwania konta, jeśli aplikacja go
+  nie obsługuje.
 - Porównaj politykę z formularzem Google Play Data safety, deklaracją zdrowotną,
-  zakresem OAuth i rzeczywistymi zachowaniami wydania.
-- Opublikuj politykę pod publicznym, stabilnym adresem i udostępnij ten adres
-  z aplikacji oraz w Google Play.
+  zakresem OAuth i zachowaniem wszystkich bibliotek w wydaniu.
+- Opublikuj politykę pod stabilnym adresem HTTPS, dostępnym publicznie na całym
+  świecie bez logowania jako zwykła strona WWW (nie PDF); dodaj link w aplikacji
+  i w Google Play.

@@ -47,12 +47,12 @@ generate medical or fertility advice from unverified material.
 |---|---|---|
 | Foundation and product contracts | Partial | Typed, validated cycle, observation, and preference models with versioned JSON; no classification/calculation models yet. |
 | Method reference and calculation domain | Blocked | No fertility classifications or Rötzer calculations; authoritative sources and qualified review are needed first. |
-| Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index, cycle, and export operations; a secret-safe Android OAuth flow and live Android validation are outstanding. |
+| Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index recovery from intact cycle files, cycle, preference, and export operations; a secret-safe Android OAuth flow and live Android validation are outstanding. |
 | Application shell and onboarding | Partial | Polish Flet shell, light theme, one sans-serif font, four destinations, disclaimer, and sign-in entry point; Android auth is not release-ready. |
 | Observation entry and editable charts | Partial | Daily observation forms, historical upsert, cycle rollover, and charts; no method rows or rule assistance. |
 | Cycle history and comparison | Partial | History, 2–3 cycle selection, day/peak alignment, and overlays; no computed comparison metrics. |
 | Settings, reminders, and exports | Partial | Measurement defaults persist in Drive and prefill entry; PNG/PDF exports are uploaded to Drive. Android reminders and complete account/settings workflows remain. |
-| Privacy, compliance, and release readiness | Partial | An unpublished privacy-policy draft and verification checklist exist; administrator/legal details, public hosting, Play requirements, Android build/device testing, and release validation remain. |
+| Privacy, compliance, and release readiness | Partial | An unpublished privacy-policy draft and checked Play policy references exist; administrator/legal details, public hosting, deletion-flow applicability, accurate declarations, Android build/device testing, and release validation remain. |
 
 ### 1. Foundation and product contracts
 
@@ -133,9 +133,21 @@ generate medical or fertility advice from unverified material.
   export behavior, and no developer-server storage.
 - Complete the draft in `PRIVACY_POLICY.md` only after verifying the shipped
   OAuth, Flet/Android storage, logging, deletion, and data-disclosure behavior;
-  add the administrator's identity and publish a stable public URL.
-- Verify current Play Console health-app declarations, target SDK/API
-  requirements, and account/testing requirements at release time.
+  add the administrator's identity and publish a stable HTTPS webpage that is
+  publicly accessible worldwide without login. Link it in the app and Play
+  Store listing.
+- Assess Google Play account and data deletion requirements against the final
+  Google sign-in/account model. The current app has no separate
+  RotzerCalendar-account creation or in-app data-deletion flow; do not claim
+  deletion support until the required behavior is implemented and tested.
+- Complete the applicable Health apps declaration (Period Tracking), Data
+  safety form, and other App content declarations. Review every bundled SDK and
+  the Drive transfer flow before making disclosures.
+- Target API level 36 or higher for a new Android submission under the current
+  Play deadline. For personal developer accounts created after November 13,
+  2023, plan for 12 opted-in closed-test users over 14 continuous days before
+  applying for production access. Re-check the official policy and account
+  status at release time; current references are recorded in `PROJECT_SPEC.md`.
 - Build and smoke-test the Android App Bundle; verify onboarding,
   authentication, Drive CRUD, historical editing, exports, and error states on
   Android.
@@ -170,5 +182,7 @@ generate medical or fertility advice from unverified material.
   data states.
 - Android smoke testing confirms real sign-in, Drive restore/CRUD, chart
   editing, reminders, and PNG/PDF export.
-- Privacy, Play compliance, Android build, and `make static-analysis` checks are
-  complete before release.
+- The published privacy policy is linked in the app and listing; deletion
+  behavior and Play declarations accurately reflect the shipped app.
+- The required target API, Play testing gate (when applicable), Android build,
+  and `make static-analysis` checks are complete before release.

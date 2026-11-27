@@ -61,6 +61,11 @@ def _matches(item: dict[str, object], query: str) -> bool:
         return item.get("name") == "index.json" and item.get("parent") in query
     if "name = 'settings.json'" in query:
         return item.get("name") == "settings.json" and item.get("parent") in query
+    if "name contains 'cycle_'" in query:
+        return (
+            str(item.get("name", "")).startswith("cycle_")
+            and item.get("parent") in query
+        )
     if "name = 'Karta_Rotzera_NPR'" in query:
         return item.get("name") == "Karta_Rotzera_NPR"
     return False
@@ -105,6 +110,58 @@ def test_drive_storage_updates_existing_cycle_without_duplicate_index_entry() ->
         ]
     )
     assert len(index["cycles"]) == 1
+
+
+def test_drive_storage_rebuilds_missing_index_from_saved_cycles() -> None:
+    drive = MemoryDrive()
+    initial_storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
+    cycle = Cycle("cycle-1", date(2026, 1, 1))
+    initial_storage.save_cycle(cycle)
+    index_id = next(
+        file_id for file_id, item in drive.files.items() if item["name"] == "index.json"
+    )
+    del drive.files[index_id]
+    del drive.contents[index_id]
+
+    restored_storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
+
+    assert restored_storage.list_cycles() == [cycle]
+    restored_index = next(
+        file_id for file_id, item in drive.files.items() if item["name"] == "index.json"
+    )
+    assert json.loads(drive.contents[restored_index])["cycles"] == [
+        {
+            "cycle_id": cycle.cycle_id,
+            "file_id": next(
+                file_id
+                for file_id, item in drive.files.items()
+                if item["name"] == "cycle_cycle-1.json"
+            ),
+            "start_date": cycle.start_date.isoformat(),
+        }
+    ]
+
+
+def test_drive_storage_does_not_recreate_index_from_invalid_cycle_file() -> None:
+    drive = MemoryDrive()
+    storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
+    storage.save_cycle(Cycle("cycle-1", date(2026, 1, 1)))
+    index_id = next(
+        file_id for file_id, item in drive.files.items() if item["name"] == "index.json"
+    )
+    del drive.files[index_id]
+    del drive.contents[index_id]
+    cycle_id = next(
+        file_id
+        for file_id, item in drive.files.items()
+        if item["name"] == "cycle_cycle-1.json"
+    )
+    drive.contents[cycle_id] = b"{broken"
+
+    with pytest.raises(DriveStorageError, match="index was not recreated"):
+        GoogleDriveStorage(cast(GoogleDriveClient, drive)).list_cycles()
+
+    assert "index.json" not in {item["name"] for item in drive.files.values()}
 
 
 def test_drive_storage_refuses_to_replace_malformed_index() -> None:

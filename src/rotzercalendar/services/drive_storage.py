@@ -338,7 +338,7 @@ class GoogleDriveStorage:
             "id,name",
         )
         if not files:
-            index: dict[str, object] = {"schema_version": 1, "cycles": []}
+            index = self._rebuild_index(folder_id)
             created = self.client.create_file(
                 INDEX_NAME,
                 _JSON_MIME_TYPE,
@@ -355,6 +355,39 @@ class GoogleDriveStorage:
             raise DriveStorageError("Google Drive returned an invalid index file ID")
         self._index_id = index_id
         return _parse_index(self.client.download(index_id))
+
+    def _rebuild_index(self, folder_id: str) -> dict[str, object]:
+        files = self.client.list_files(
+            f"'{folder_id}' in parents and name contains 'cycle_' and trashed = false",
+            "id,name",
+        )
+        indexed_cycles: list[dict[str, str]] = []
+        for item in files:
+            name = item.get("name")
+            if not isinstance(name, str) or not (
+                name.startswith("cycle_") and name.endswith(".json")
+            ):
+                continue
+            file_id = item.get("id")
+            if not isinstance(file_id, str):
+                raise DriveStorageError(
+                    "Google Drive returned a cycle file without a valid ID."
+                )
+            try:
+                cycle = Cycle.from_json(self.client.download(file_id).decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as error:
+                raise DriveStorageError(
+                    f"Existing Drive cycle file {name} is unreadable; "
+                    "the index was not recreated."
+                ) from error
+            indexed_cycles.append(
+                {
+                    "cycle_id": cycle.cycle_id,
+                    "file_id": file_id,
+                    "start_date": cycle.start_date.isoformat(),
+                }
+            )
+        return {"schema_version": 1, "cycles": indexed_cycles}
 
     def _save_index(self, folder_id: str, index: dict[str, object]) -> None:
         if self._index_id is None:

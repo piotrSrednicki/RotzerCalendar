@@ -4,6 +4,14 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Rebuild a missing Google Drive cycle index from intact cycle files and fail
+  explicitly if recovery encounters invalid cycle data.
+- Add explicit Google Play, privacy-policy, account/data deletion, Android OAuth,
+  and target API release tasks to `TODO.md`.
+- Record verified Google Play requirements for health-app and Data safety
+  declarations, API 36 targeting, applicable personal-account closed testing,
+  and public in-app/store privacy-policy links; clarify account/data deletion
+  as an unresolved release gate.
 - Add an unpublished Polish privacy-policy draft describing Drive storage,
   sensitive observation categories, user deletion controls, and release
   verification requirements; link it from the project documentation.

@@ -71,26 +71,70 @@ places.
 
 ## 5. Google Play viability and compliance checklist
 
-These are product requirements and planning assumptions to verify against current Google Play policies before release.
+The release checklist below was checked against official Google Play Help
+articles on November 27, 2026. Re-check the linked policy pages and the app's
+Play Console declarations at submission time; Console-specific requirements can
+depend on the developer account and release track.
 
-### Developer account and testing
+### Play Console declarations
 
-- Verify in Play Console whether the Health Apps Declaration selections require an Organization account (including a D-U-N-S number) or allow an Individual account before paying the registration fee.
-- Personal accounts created after November 2023 may need 12 testers opted in for 14 continuous days in Closed Testing before a Production release; verify the requirement in Play Console.
+- Complete the [Health apps declaration](https://support.google.com/googleplay/android-developer/answer/14738291)
+  for apps published on Google Play, including testing tracks. Declare
+  **Period Tracking** because the app records menstrual-cycle observations and
+  is intended for fertility-awareness tracking. The final declaration must
+  describe the shipped feature set accurately; do not claim medical-device
+  status or medical benefits without the appropriate regulatory review.
+- The Play Store description and the app's onboarding/About screen must state
+  in Polish that this is an educational observation logbook, not a certified
+  medical device, and does not diagnose, treat, or prevent pregnancy or disease.
+- Complete the [Data safety form](https://support.google.com/googleplay/android-developer/answer/10787469)
+  for applicable Play tracks. Account for data transmitted to Google Drive and
+  the behavior of Flet and all bundled SDKs; do not assume that Drive-only
+  storage means no data is transmitted or collected for Play disclosures.
+- Complete all other applicable App content declarations, including ads,
+  target audience, content rating, and app access instructions for reviewers.
 
-### Health Apps declaration and disclaimer
+### Target API and testing
 
-- Declare **Period Tracking** in Play Console under Policy > App content > Health Apps.
-- The first paragraph of the Google Play description and the app's onboarding / About screen must clearly state in Polish that this is an educational observation logbook, not a certified medical device, and it does not diagnose, treat, or prevent pregnancy or disease.
+- For a new Android mobile app submission, target **Android 16 (API level 36)
+  or higher**. Google Play's current policy sets this requirement for new apps
+  and updates submitted from August 31, 2026. Confirm the effective target SDK in
+  the built app bundle, not just project configuration. See
+  [Google Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878).
+- If the developer account is a personal account created after November 13,
+  2023, run a closed test with at least 12 opted-in testers continuously for 14
+  days, then apply for production access. Confirm the account's requirements
+  directly in Play Console; this rule is account-specific. See
+  [testing requirements for personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465).
 
-### Target SDK and privacy policy
+### Privacy, user data, and listing
 
-- Plan to target Android 16 (API level 36) for new Play Store submissions from August 31, 2026, subject to confirmation of the policy in force at release.
-- Publish a public Privacy Policy URL (for example, using GitHub Pages).
-- The policy must state that cycle data is stored in the user's personal Google Drive, is not stored in a local database or on developer servers, and requires Google Drive access.
+- Publish an app-specific privacy policy at an active HTTPS URL that is
+  accessible worldwide without login and presented as a standard webpage, not a
+  PDF. Link it both from the Play Store listing and within the app. It must
+  accurately describe collection, use, sharing, and relevant third parties. See
+  [privacy policy requirements](https://support.google.com/googleplay/android-developer/answer/9859455).
+- Provide clear, accurate privacy disclosures and consent before accessing or
+  processing personal and sensitive data as applicable. Review the
+  [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
+  and applicable legal obligations.
+- Review Google's account/data deletion requirements against the final sign-in
+  and account model. The current app authenticates with Google and has no
+  separate RotzerCalendar account or in-app data-deletion workflow; this must
+  be resolved before release rather than described as already supported.
 - A draft is maintained in [PRIVACY_POLICY.md](PRIVACY_POLICY.md). It is not
-  suitable for publication until the administrator identity, Android/Flet
-  behavior, legal details, and Google Play disclosures are verified.
+  suitable for publication until the administrator identity, Android/Flet and
+  SDK behavior, deletion/access handling, legal details, and Play Console
+  disclosures are verified.
+
+### Official references checked
+
+- [Health apps declaration](https://support.google.com/googleplay/android-developer/answer/14738291)
+- [Data safety section](https://support.google.com/googleplay/android-developer/answer/10787469)
+- [Target API level requirements](https://support.google.com/googleplay/android-developer/answer/11926878)
+- [Personal developer account testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465)
+- [Privacy policy and App content declarations](https://support.google.com/googleplay/android-developer/answer/9859455)
+- [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
 
 ## 6. Recommended project structure
 
