@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Callable
-from datetime import date, time
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from typing import cast
 
@@ -8,7 +8,17 @@ import flet as ft
 import pytest
 from flet.controls.control_event import Event
 
-from rotzercalendar.models.cycle import Cycle, DailyObservation, TemperatureSite
+from rotzercalendar.models.cycle import (
+    CervixConsistency,
+    CervixOpening,
+    CervixPosition,
+    Cycle,
+    DailyObservation,
+    MucusQuality,
+    MucusSensation,
+    TemperatureDisturbance,
+    TemperatureSite,
+)
 from rotzercalendar.models.preferences import UserPreferences
 from rotzercalendar.services.drive_storage import GoogleDriveStorage
 from rotzercalendar.ui.app import RotzerCalendarApp
@@ -249,6 +259,63 @@ def test_chart_day_controls_open_the_selected_observation_date() -> None:
     assert date_field.value == "2026-01-02"
 
 
+def test_chart_observation_rows_show_raw_recorded_values_and_disturbances() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle(
+        "1",
+        date(2026, 1, 1),
+        observations=(
+            DailyObservation(
+                observed_on=date(2026, 1, 1),
+                temperature_c=Decimal("36.55"),
+                measured_at=time(6, 30),
+                temperature_site=TemperatureSite.MOUTH,
+                temperature_disturbances=frozenset(
+                    {TemperatureDisturbance.SHORT_OR_INTERRUPTED_SLEEP}
+                ),
+                mucus_sensation=MucusSensation.MOIST,
+                mucus_qualities=frozenset({MucusQuality.STRETCHY}),
+                mucus_peak=True,
+                cervix_position=CervixPosition.HIGH,
+                cervix_consistency=CervixConsistency.SOFT,
+                cervix_opening=CervixOpening.SLIGHTLY_OPEN,
+                ovulation_pain=True,
+                breast_symptom=False,
+                intercourse=True,
+                lh_test_positive=False,
+                notes="Notatka testowa",
+            ),
+        ),
+    )
+
+    observation_rows = app._observation_rows(cycle)
+
+    assert isinstance(observation_rows[1], ft.Row)
+    card = observation_rows[1].controls[0]
+    assert isinstance(card, ft.Card)
+    card_container = card.content
+    assert isinstance(card_container, ft.Container)
+    details = card_container.content
+    assert isinstance(details, ft.Column)
+    text = " ".join(
+        control.value for control in details.controls if isinstance(control, ft.Text)
+    )
+    assert "Dzień 1" in text
+    assert "36.55 °C, 06:30, Usta" in text
+    assert "Krótki lub przerywany sen" in text
+    assert "Wilgotno" in text
+    assert "Rozciągliwy" in text
+    assert "Ręcznie oznaczono dzień szczytu śluzu" in text
+    assert "Wysoko" in text
+    assert "Miękka" in text
+    assert "Lekko otwarta" in text
+    assert "Ból owulacyjny: tak" in text
+    assert "Objaw piersiowy: nie" in text
+    assert "Test LH: ujemny" in text
+    assert "Notatka testowa" in text
+
+
 def test_comparison_explains_missing_temperature_peak_and_open_cycle_data() -> None:
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
@@ -420,6 +487,37 @@ def test_settings_include_a_short_drive_only_usage_tutorial() -> None:
     assert "nie diagnozuje" in text
 
 
+def test_drive_settings_report_folder_and_actual_last_successful_access() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.storage = cast(GoogleDriveStorage, object())
+
+    assert "Brak udanego odczytu lub zapisu" in app._drive_status_text()
+
+    successful_access = datetime(2026, 11, 27, 18, 30, tzinfo=timezone.utc)
+    app.last_drive_access = successful_access
+    expected_access = successful_access.astimezone().strftime("%Y-%m-%d %H:%M")
+    assert expected_access in app._drive_status_text()
+
+    settings = app._settings_view()
+    assert isinstance(settings, ft.Container)
+    assert isinstance(settings.content, ft.Column)
+    account_card = settings.content.controls[1]
+    assert isinstance(account_card, ft.Card)
+    card_container = account_card.content
+    assert isinstance(card_container, ft.Container)
+    account_details = card_container.content
+    assert isinstance(account_details, ft.Column)
+    account_text = " ".join(
+        control.value
+        for control in account_details.controls
+        if isinstance(control, ft.Text)
+    )
+    assert "Google Drive połączony w tej sesji" in account_text
+    assert expected_access in account_text
+    assert "/Karta_Rotzera_NPR/" in account_text
+
+
 def test_android_sign_in_uses_native_authorization_bridge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -452,6 +550,7 @@ def test_android_sign_in_uses_native_authorization_bridge(
 
     assert isinstance(app.storage, FakeStorage)
     assert app.storage.client.access_token == "native-access-token"
+    assert app.last_drive_access is not None
     assert app.loading is False
     assert app.selected_tab == 0
 

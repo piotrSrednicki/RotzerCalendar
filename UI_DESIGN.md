@@ -58,6 +58,13 @@ The full chart expands the current chart to show the complete cycle. Keep the se
 
 Align method-specific chart rows by cycle day according to [ROTZER_METHOD.md](ROTZER_METHOD.md). Make chart labels legible while scrolling horizontally. Tapping a day opens the corresponding editable observation.
 
+Below the chart, show entered daily values in horizontally scrollable,
+cycle-day-aligned columns. Display the recorded temperature/time/site, bleeding,
+mucus sensation and qualities, explicitly marked mucus peak, entered cervix
+observations, temperature-disturbance reasons, secondary observations, and
+notes. Show missing fields as missing rather than deriving or interpreting
+fertility status.
+
 For a selected cycle, show a compact summary of cycle and method-derived metrics defined in [ROTZER_METHOD.md](ROTZER_METHOD.md). Distinguish user-entered values from calculated results, and label unavailable results clearly.
 
 Provide visible, non-diagnostic rule assistance on the chart. Highlight the relevant temperature observations and show the result or next step according to [ROTZER_METHOD.md](ROTZER_METHOD.md). Present historical rule-based statistics using the same reference. Explain that these are informational observations, not diagnoses or guarantees.
@@ -115,7 +122,7 @@ length is not yet known. Keep incomplete cycles visible in the comparison.
 
 Use grouped cards in this order:
 
-1. **Dane i konto:** Google Drive connection state, account or folder status, last successful access, and connect/reconnect action.
+1. **Dane i konto:** Google Drive connection state, app folder, and most recent successful Drive read/write in the current app session, plus a connect/reconnect action. Do not imply that the timestamp is persisted or that it guarantees a current network connection.
 2. **Pomiary:** Default measurement time and measurement site, saved to the
    user's Google Drive and prefilled for new observations.
 3. **Przypomnienia:** Daily reminder status and time. Until Android notification

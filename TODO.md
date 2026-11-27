@@ -5,6 +5,10 @@
   dodania lub edycji obserwacji.
 - [x] Pokazać długość zakończonych cykli i ostatnie statystyki długości oraz
   wyjaśnić braki danych w porównaniach.
+- [x] Wyświetlić zapisane obserwacje w przewijanych kolumnach według dnia cyklu,
+  bez wyliczania ani interpretowania płodności.
+- [x] Pokazać folder aplikacji na Dysku Google i rzeczywisty czas ostatniego
+  udanego odczytu/zapisu w bieżącej sesji.
 - Zweryfikować natywny przepływ OAuth dla Androida przez build aplikacji i test rzeczywistego dostępu do Google Drive.
 - Skonfigurować Android OAuth client dla nazwy pakietu i certyfikatu podpisującego; nie umieszczać sekretu klienta w APK.
 - Sprawdzić wymagania Google Play dotyczące usuwania kont i danych dla finalnego modelu logowania; wdrożyć wymagane usuwanie, jeśli ma zastosowanie.

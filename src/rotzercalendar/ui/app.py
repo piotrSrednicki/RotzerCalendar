@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 from dataclasses import dataclass
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Mapping, TypeVar, cast
@@ -35,6 +35,7 @@ from rotzercalendar.services.android_authorization import (
 from rotzercalendar.services.chart_export import ChartExportError, CycleChartExporter
 from rotzercalendar.services.cycle_workflow import start_cycle, upsert_observation
 from rotzercalendar.services.drive_storage import (
+    FOLDER_NAME,
     DriveStorageError,
     GoogleDriveClient,
     GoogleDriveStorage,
@@ -155,6 +156,7 @@ class RotzerCalendarApp:
         self.page = page
         self.provider = _google_provider()
         self.storage: GoogleDriveStorage | None = None
+        self.last_drive_access: datetime | None = None
         self.cycles: list[Cycle] = []
         self.preferences = UserPreferences()
         self.preference_time_input: ft.TextField | None = None
@@ -419,9 +421,11 @@ class RotzerCalendarApp:
                             color=_TEXT,
                         ),
                         self._chart_image(cycle),
+                        *self._observation_rows(cycle),
                         ft.Text(
-                            "Wykres przedstawia zapisane pomiary. Oznaczenia "
-                            "zaburzeń nie są oceną medyczną.",
+                            "Wykres przedstawia zapisane pomiary. Puste markery "
+                            "oznaczają pomiary oznaczone jako zaburzone; nie są "
+                            "oceną medyczną.",
                             color=_MUTED,
                             size=12,
                         ),
@@ -460,6 +464,141 @@ class RotzerCalendarApp:
                 ]
             )
         return self._scrollable(items)
+
+    def _observation_rows(self, cycle: Cycle) -> list[ft.Control]:
+        if not cycle.observations:
+            return [
+                ft.Text(
+                    "Zapisz obserwację, aby zobaczyć szczegóły dni pod wykresem.",
+                    color=_MUTED,
+                )
+            ]
+
+        day_columns: list[ft.Control] = []
+        for observation in sorted(
+            cycle.observations, key=lambda item: item.observed_on
+        ):
+            day_number = (observation.observed_on - cycle.start_date).days + 1
+            details: list[ft.Control] = [
+                ft.Text(f"Dzień {day_number} · {observation.observed_on:%d.%m.%Y}"),
+                ft.Text(
+                    "Temperatura: "
+                    + (
+                        f"{observation.temperature_c:.2f} °C"
+                        + (
+                            f", {observation.measured_at:%H:%M}"
+                            if observation.measured_at is not None
+                            else ""
+                        )
+                        + (
+                            f", {_SITE_LABELS[observation.temperature_site]}"
+                            if observation.temperature_site is not None
+                            else ""
+                        )
+                        if observation.temperature_c is not None
+                        else "brak wpisu"
+                    )
+                ),
+                ft.Text(f"Krwawienie: {_BLEEDING_LABELS[observation.bleeding]}"),
+                ft.Text(
+                    "Odczucie śluzu: "
+                    + (
+                        _SENSATION_LABELS[observation.mucus_sensation]
+                        if observation.mucus_sensation is not None
+                        else "brak wpisu"
+                    )
+                ),
+                ft.Text(
+                    "Jakość śluzu: "
+                    + (
+                        ", ".join(
+                            _QUALITY_LABELS[quality]
+                            for quality in sorted(
+                                observation.mucus_qualities, key=lambda item: item.value
+                            )
+                        )
+                        if observation.mucus_qualities
+                        else "brak wpisu"
+                    )
+                ),
+            ]
+            if observation.cervix_position is not None:
+                details.append(
+                    ft.Text(
+                        "Położenie szyjki: "
+                        + {
+                            CervixPosition.LOW: "Nisko",
+                            CervixPosition.MEDIUM: "Średnio",
+                            CervixPosition.HIGH: "Wysoko",
+                        }[observation.cervix_position]
+                    )
+                )
+            if observation.cervix_consistency is not None:
+                details.append(
+                    ft.Text(
+                        "Twardość szyjki: "
+                        + {
+                            CervixConsistency.FIRM: "Twarda",
+                            CervixConsistency.MEDIUM: "Średnia",
+                            CervixConsistency.SOFT: "Miękka",
+                        }[observation.cervix_consistency]
+                    )
+                )
+            if observation.cervix_opening is not None:
+                details.append(
+                    ft.Text(
+                        "Otwarcie szyjki: "
+                        + {
+                            CervixOpening.CLOSED: "Zamknięta",
+                            CervixOpening.SLIGHTLY_OPEN: "Lekko otwarta",
+                            CervixOpening.OPEN: "Otwarta",
+                        }[observation.cervix_opening]
+                    )
+                )
+            if observation.temperature_disturbances:
+                details.append(
+                    ft.Text(
+                        "Zakłócenia pomiaru: "
+                        + ", ".join(
+                            _DISTURBANCE_LABELS[disturbance]
+                            for disturbance in sorted(
+                                observation.temperature_disturbances,
+                                key=lambda item: item.value,
+                            )
+                        )
+                    )
+                )
+            if observation.mucus_peak:
+                details.append(ft.Text("Ręcznie oznaczono dzień szczytu śluzu"))
+            secondary_observations = [
+                ("Ból owulacyjny", observation.ovulation_pain),
+                ("Objaw piersiowy", observation.breast_symptom),
+                ("Współżycie", observation.intercourse),
+                ("Test LH", observation.lh_test_positive),
+            ]
+            for label, value in secondary_observations:
+                if value is not None:
+                    display_value = (
+                        ("dodatni" if value else "ujemny")
+                        if label == "Test LH"
+                        else ("tak" if value else "nie")
+                    )
+                    details.append(ft.Text(f"{label}: {display_value}"))
+            if observation.notes:
+                details.append(ft.Text(f"Notatka: {observation.notes}"))
+            day_columns.append(
+                self._card(
+                    ft.Column(
+                        details,
+                        spacing=6,
+                        width=220,
+                    )
+                )
+            )
+        return [
+            ft.Text("Zapisane obserwacje według dnia cyklu", color=_MUTED),
+            ft.Row(day_columns, scroll=ft.ScrollMode.AUTO, spacing=8),
+        ]
 
     def _cycles_view(self) -> ft.Control:
         if not self.cycles:
@@ -772,8 +911,11 @@ class RotzerCalendarApp:
                                 color=_TEXT,
                             ),
                             ft.Text(
-                                "Połączono z Google Drive. Dane cykli są "
-                                "przechowywane wyłącznie na Twoim Dysku.",
+                                self._drive_status_text(),
+                                color=_MUTED,
+                            ),
+                            ft.Text(
+                                f"Folder aplikacji: /{FOLDER_NAME}/",
                                 color=_MUTED,
                             ),
                             ft.OutlinedButton(
@@ -913,6 +1055,22 @@ class RotzerCalendarApp:
                 ),
             ]
         )
+
+    def _drive_status_text(self) -> str:
+        if self.storage is None:
+            return "Google Drive nie jest połączony. Zaloguj się, aby otworzyć dane."
+        if self.last_drive_access is None:
+            return (
+                "Połączenie z Google Drive jest skonfigurowane. "
+                "Brak udanego odczytu lub zapisu w tej sesji."
+            )
+        return (
+            "Google Drive połączony w tej sesji. Ostatni udany dostęp: "
+            f"{self.last_drive_access.astimezone().strftime('%Y-%m-%d %H:%M')}."
+        )
+
+    def _mark_drive_access(self) -> None:
+        self.last_drive_access = datetime.now().astimezone()
 
     def _show_observation_form(
         self,
@@ -1206,9 +1364,11 @@ class RotzerCalendarApp:
                 raise DriveStorageError("Google Drive is not connected.")
             await self._refresh_access_token()
             await asyncio.to_thread(self.storage.save_cycle, selected_cycle)
+            self._mark_drive_access()
             if previous_cycle is not None:
                 try:
                     await asyncio.to_thread(self.storage.save_cycle, previous_cycle)
+                    self._mark_drive_access()
                 except DriveStorageError as error:
                     self.cycles = [
                         *(
@@ -1284,6 +1444,7 @@ class RotzerCalendarApp:
             return
         await self._refresh_access_token()
         self.preferences = await asyncio.to_thread(self.storage.load_preferences)
+        self._mark_drive_access()
 
     async def _save_preferences(self, _: Event[ft.Button]) -> None:
         if self.storage is None:
@@ -1307,6 +1468,7 @@ class RotzerCalendarApp:
             self._render()
             await self._refresh_access_token()
             await asyncio.to_thread(self.storage.save_preferences, preferences)
+            self._mark_drive_access()
             self.preferences = preferences
             self.loading = False
             self._render()
@@ -1324,6 +1486,7 @@ class RotzerCalendarApp:
             self._show_message("Przed połączeniem konta zaakceptuj informację.")
             return
         if self.page.platform == ft.PagePlatform.ANDROID:
+            self.last_drive_access = None
             self.loading = True
             self._render()
             try:
@@ -1333,6 +1496,7 @@ class RotzerCalendarApp:
                 self.preferences = await asyncio.to_thread(
                     self.storage.load_preferences
                 )
+                self._mark_drive_access()
                 self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
                 self.loading = False
                 self.selected_tab = 0
@@ -1351,6 +1515,7 @@ class RotzerCalendarApp:
                 "make run. Nie umieszczaj sekretu w aplikacji Android."
             )
             return
+        self.last_drive_access = None
         self.loading = True
         self._render()
         try:
@@ -1371,6 +1536,7 @@ class RotzerCalendarApp:
 
     async def _on_sign_out(self, _: Event[ft.OutlinedButton]) -> None:
         self.storage = None
+        self.last_drive_access = None
         self.cycles = []
         self.preferences = UserPreferences()
         self.active_cycle_id = None
@@ -1380,6 +1546,7 @@ class RotzerCalendarApp:
 
     async def _on_logout(self, _: Event[ft.Page]) -> None:
         self.storage = None
+        self.last_drive_access = None
         self.cycles = []
         self.preferences = UserPreferences()
         self._render()
@@ -1390,6 +1557,7 @@ class RotzerCalendarApp:
             return
         await self._refresh_access_token()
         self.cycles = await asyncio.to_thread(self.storage.list_cycles)
+        self._mark_drive_access()
         if self.active_cycle_id not in {cycle.cycle_id for cycle in self.cycles}:
             self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
 
@@ -1565,6 +1733,7 @@ class RotzerCalendarApp:
                 mime_type,
                 content,
             )
+            self._mark_drive_access()
             self.loading = False
             self._render()
             self._show_message("Eksport zapisano na Dysku Google.")
