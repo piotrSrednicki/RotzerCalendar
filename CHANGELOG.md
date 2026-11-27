@@ -4,6 +4,13 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Add versioned Drive-backed preferences for default measurement time and site,
+  prefill new observations from those settings, and clearly label Android
+  reminders as unavailable until native scheduling is implemented.
+- Add validation, serialization, Drive round-trip, and UI-default tests for
+  measurement preferences.
+- Update the UI design, development notes, README, and implementation status to
+  reflect Drive-backed measurement preferences and the reminder limitation.
 - Add UI construction smoke tests for onboarding, charts, comparisons, and
   historical-edit forms.
 - Add regression coverage for multi-cycle PNG/PDF exports and peak-aligned

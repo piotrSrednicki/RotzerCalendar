@@ -5,6 +5,7 @@ from typing import cast
 import pytest
 
 from rotzercalendar.models.cycle import Cycle
+from rotzercalendar.models.preferences import UserPreferences
 from rotzercalendar.services.drive_storage import (
     DriveStorageError,
     GoogleDriveClient,
@@ -58,6 +59,8 @@ def _matches(item: dict[str, object], query: str) -> bool:
         return item.get("mimeType") == "application/vnd.google-apps.folder"
     if "name = 'index.json'" in query:
         return item.get("name") == "index.json" and item.get("parent") in query
+    if "name = 'settings.json'" in query:
+        return item.get("name") == "settings.json" and item.get("parent") in query
     if "name = 'Karta_Rotzera_NPR'" in query:
         return item.get("name") == "Karta_Rotzera_NPR"
     return False
@@ -122,6 +125,38 @@ def test_drive_storage_refuses_to_replace_malformed_index() -> None:
 def test_drive_storage_rejects_unsupported_index_version() -> None:
     with pytest.raises(DriveStorageError, match="unsupported format"):
         _parse_index(b'{"schema_version":2,"cycles":[]}')
+
+
+def test_drive_storage_loads_defaults_and_roundtrips_preferences() -> None:
+    drive = MemoryDrive()
+    storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
+    defaults = storage.load_preferences()
+    saved = UserPreferences.from_json(
+        '{"schema_version":1,"default_measurement_time":"07:15",'
+        '"default_temperature_site":"vagina"}'
+    )
+
+    storage.save_preferences(saved)
+    restored = GoogleDriveStorage(cast(GoogleDriveClient, drive)).load_preferences()
+
+    assert defaults == UserPreferences()
+    assert restored == saved
+    assert [item["name"] for item in drive.files.values()].count("settings.json") == 1
+
+
+def test_drive_storage_reports_invalid_saved_preferences() -> None:
+    drive = MemoryDrive()
+    storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
+    storage.save_preferences(UserPreferences())
+    settings_id = next(
+        file_id
+        for file_id, item in drive.files.items()
+        if item["name"] == "settings.json"
+    )
+    drive.contents[settings_id] = b"{broken"
+
+    with pytest.raises(DriveStorageError, match="settings file is unreadable"):
+        GoogleDriveStorage(cast(GoogleDriveClient, drive)).load_preferences()
 
 
 def test_drive_client_sends_access_token_as_bearer_auth() -> None:

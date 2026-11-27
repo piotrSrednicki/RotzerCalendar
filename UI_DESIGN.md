@@ -102,8 +102,11 @@ If required data is missing from a selected cycle, keep the cycle visible and ex
 Use grouped cards in this order:
 
 1. **Dane i konto:** Google Drive connection state, account or folder status, last successful access, and connect/reconnect action.
-2. **Pomiary:** Default measurement time and measurement site.
-3. **Przypomnienia:** Daily reminder status and time.
+2. **Pomiary:** Default measurement time and measurement site, saved to the
+   user's Google Drive and prefilled for new observations.
+3. **Przypomnienia:** Daily reminder status and time. Until Android notification
+   scheduling is implemented, show an unavailable state; do not show an
+   interactive toggle or imply that a reminder is scheduled.
 4. **Eksport:** Export an individual cycle chart or all charts as PNG or PDF.
 5. **Informacje:** Method reference, medical disclaimer, and privacy policy.
 

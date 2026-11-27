@@ -11,11 +11,13 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from rotzercalendar.models.cycle import Cycle
+from rotzercalendar.models.preferences import UserPreferences
 
 API_BASE = "https://www.googleapis.com/drive/v3"
 UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
 FOLDER_NAME = "Karta_Rotzera_NPR"
 INDEX_NAME = "index.json"
+PREFERENCES_NAME = "settings.json"
 _FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
 _JSON_MIME_TYPE = "application/json"
 _HTTP_NOT_FOUND = 404
@@ -174,10 +176,12 @@ class GoogleDriveStorage:
     client: GoogleDriveClient
     _folder_id: str | None = field(default=None, init=False)
     _index_id: str | None = field(default=None, init=False)
+    _preferences_id: str | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         self._folder_id = None
         self._index_id = None
+        self._preferences_id = None
 
     def list_cycles(self) -> list[Cycle]:
         folder_id = self._ensure_folder()
@@ -252,6 +256,57 @@ class GoogleDriveStorage:
     def save_export(self, filename: str, mime_type: str, content: bytes) -> None:
         """Upload an export into the app's Drive folder."""
         self.client.create_file(filename, mime_type, content, self._ensure_folder())
+
+    def load_preferences(self) -> UserPreferences:
+        """Load user preferences from Drive, returning defaults if not yet saved."""
+        folder_id = self._ensure_folder()
+        preferences_id = self._find_preferences_file(folder_id)
+        if preferences_id is None:
+            return UserPreferences()
+        try:
+            content = self.client.download(preferences_id).decode("utf-8")
+            return UserPreferences.from_json(content)
+        except (UnicodeDecodeError, ValueError) as error:
+            raise DriveStorageError(
+                "The Google Drive settings file is unreadable or unsupported."
+            ) from error
+
+    def save_preferences(self, preferences: UserPreferences) -> None:
+        """Create or update the settings JSON file in the user's Drive folder."""
+        folder_id = self._ensure_folder()
+        content = preferences.to_json().encode("utf-8")
+        preferences_id = self._find_preferences_file(folder_id)
+        if preferences_id is None:
+            created = self.client.create_file(
+                PREFERENCES_NAME,
+                _JSON_MIME_TYPE,
+                content,
+                folder_id,
+            )
+            created_id = created.get("id")
+            if not isinstance(created_id, str):
+                raise DriveStorageError(
+                    "Google Drive did not return the settings file ID"
+                )
+            self._preferences_id = created_id
+            return
+        self.client.update_file(preferences_id, content)
+
+    def _find_preferences_file(self, folder_id: str) -> str | None:
+        if self._preferences_id is not None:
+            return self._preferences_id
+        files = self.client.list_files(
+            f"'{folder_id}' in parents and name = '{PREFERENCES_NAME}' "
+            "and trashed = false",
+            "id,name",
+        )
+        if not files:
+            return None
+        preferences_id = files[0].get("id")
+        if not isinstance(preferences_id, str):
+            raise DriveStorageError("Google Drive returned an invalid settings file ID")
+        self._preferences_id = preferences_id
+        return preferences_id
 
     def _ensure_folder(self) -> str:
         if self._folder_id is not None:

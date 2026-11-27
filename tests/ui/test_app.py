@@ -1,11 +1,14 @@
+import asyncio
 from datetime import date, time
 from decimal import Decimal
 from typing import cast
 
 import flet as ft
 import pytest
+from flet.controls.control_event import Event
 
 from rotzercalendar.models.cycle import Cycle, DailyObservation, TemperatureSite
+from rotzercalendar.models.preferences import UserPreferences
 from rotzercalendar.services.drive_storage import GoogleDriveStorage
 from rotzercalendar.ui.app import RotzerCalendarApp
 
@@ -106,3 +109,65 @@ def test_app_builds_edit_form_for_selected_historical_date() -> None:
 
     assert page.dialog is not None
     assert isinstance(page.dialog, ft.AlertDialog)
+
+
+def test_observation_form_uses_drive_preferences_as_entry_defaults() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.preferences = UserPreferences(
+        default_measurement_time=time(7, 15),
+        default_temperature_site=TemperatureSite.VAGINA,
+    )
+
+    app._show_observation_form(cycle=Cycle("1", date(2026, 1, 1)))
+
+    assert page.dialog is not None
+    content = page.dialog.content
+    assert isinstance(content, ft.Container)
+    assert isinstance(content.content, ft.Column)
+    fields = content.content.controls
+    measurement_time = next(
+        control
+        for control in fields
+        if isinstance(control, ft.TextField)
+        and control.label == "Godzina pomiaru (GG:MM)"
+    )
+    site = next(
+        control
+        for control in fields
+        if isinstance(control, ft.Dropdown) and control.label == "Miejsce pomiaru"
+    )
+    assert measurement_time.value == "07:15"
+    assert site.value == TemperatureSite.VAGINA.value
+
+
+def test_settings_save_persists_measurement_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MemoryPreferencesStorage:
+        saved: UserPreferences | None = None
+
+        def save_preferences(self, preferences: UserPreferences) -> None:
+            self.saved = preferences
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    storage = MemoryPreferencesStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+
+    async def skip_token_refresh() -> None:
+        return
+
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+    app._settings_view()
+    assert app.preference_time_input is not None
+    assert app.preference_site_dropdown is not None
+    app.preference_time_input.value = "07:15"
+    app.preference_site_dropdown.value = TemperatureSite.RECTUM.value
+
+    asyncio.run(app._save_preferences(cast(Event[ft.Button], None)))
+
+    assert storage.saved == UserPreferences(
+        default_measurement_time=time(7, 15),
+        default_temperature_site=TemperatureSite.RECTUM,
+    )

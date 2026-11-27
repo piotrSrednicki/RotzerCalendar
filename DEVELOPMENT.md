@@ -54,6 +54,11 @@ authentication and live Drive validation remain blocked until a supported
 secret-safe flow is selected and tested. Tests use a mocked Drive transport and
 do not require Google credentials.
 
+User measurement defaults are stored as versioned JSON in
+`Karta_Rotzera_NPR/settings.json` in Google Drive. New observation forms use
+those defaults; if no settings file exists, the app uses built-in defaults
+until the user saves preferences.
+
 ## Android builds
 
 The `make build-apk` and `make build-aab` targets delegate to Flet. They require

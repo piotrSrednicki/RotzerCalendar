@@ -27,6 +27,7 @@ from rotzercalendar.models.cycle import (
     TemperatureDisturbance,
     TemperatureSite,
 )
+from rotzercalendar.models.preferences import UserPreferences
 from rotzercalendar.services.chart_export import ChartExportError, CycleChartExporter
 from rotzercalendar.services.cycle_workflow import start_cycle, upsert_observation
 from rotzercalendar.services.drive_storage import (
@@ -125,6 +126,9 @@ class RotzerCalendarApp:
         self.provider = _google_provider()
         self.storage: GoogleDriveStorage | None = None
         self.cycles: list[Cycle] = []
+        self.preferences = UserPreferences()
+        self.preference_time_input: ft.TextField | None = None
+        self.preference_site_dropdown: ft.Dropdown | None = None
         self.active_cycle_id: str | None = None
         self.comparison_cycle_ids: list[str] = []
         self.comparison_alignment = "cycle_day"
@@ -586,6 +590,18 @@ class RotzerCalendarApp:
         self._render()
 
     def _settings_view(self) -> ft.Control:
+        self.preference_time_input = ft.TextField(
+            label="Domyślna godzina pomiaru",
+            value=self.preferences.default_measurement_time.strftime("%H:%M"),
+            keyboard_type=ft.KeyboardType.DATETIME,
+            disabled=self.loading,
+        )
+        self.preference_site_dropdown = self._enum_dropdown(
+            "Domyślne miejsce pomiaru",
+            _SITE_LABELS,
+            default=self.preferences.default_temperature_site,
+        )
+        self.preference_site_dropdown.disabled = self.loading
         cycle_options = [
             ft.DropdownOption(key=cycle.cycle_id, text=f"Cykl {cycle.cycle_id}")
             for cycle in self.cycles
@@ -656,6 +672,50 @@ class RotzerCalendarApp:
                     ft.Column(
                         [
                             ft.Text(
+                                "Pomiary",
+                                size=18,
+                                weight=ft.FontWeight.W_600,
+                                color=_TEXT,
+                            ),
+                            self.preference_time_input,
+                            self.preference_site_dropdown,
+                            ft.FilledButton(
+                                "Zapisz ustawienia pomiaru",
+                                icon=ft.Icons.SAVE_OUTLINED,
+                                on_click=lambda event: self.page.run_task(
+                                    self._save_preferences, event
+                                ),
+                                disabled=self.loading,
+                            ),
+                            ft.Text(
+                                "Ustawienia są zapisywane na Twoim Dysku Google.",
+                                color=_MUTED,
+                            ),
+                        ],
+                        spacing=12,
+                    )
+                ),
+                self._card(
+                    ft.Column(
+                        [
+                            ft.Text(
+                                "Przypomnienia",
+                                size=18,
+                                weight=ft.FontWeight.W_600,
+                                color=_TEXT,
+                            ),
+                            ft.Text(
+                                "Powiadomienia Android nie są jeszcze dostępne. "
+                                "Aplikacja nie zaplanowała żadnego przypomnienia.",
+                                color=_MUTED,
+                            ),
+                        ]
+                    )
+                ),
+                self._card(
+                    ft.Column(
+                        [
+                            ft.Text(
                                 "Eksport",
                                 size=18,
                                 weight=ft.FontWeight.W_600,
@@ -684,8 +744,8 @@ class RotzerCalendarApp:
                                 color=_MUTED,
                             ),
                             ft.Text(
-                                "Przypomnienia Android i publikowana polityka "
-                                "prywatności wymagają konfiguracji przed wydaniem.",
+                                "Publikowana polityka prywatności wymaga "
+                                "przygotowania przed wydaniem.",
                                 color=_MUTED,
                             ),
                         ]
@@ -719,10 +779,14 @@ class RotzerCalendarApp:
             label="Temperatura °C (35,50–40,00)",
             keyboard_type=ft.KeyboardType.NUMBER,
         )
-        time_input = ft.TextField(label="Godzina pomiaru (GG:MM)", value="06:30")
+        time_input = ft.TextField(
+            label="Godzina pomiaru (GG:MM)",
+            value=self.preferences.default_measurement_time.strftime("%H:%M"),
+        )
         site_dropdown = self._enum_dropdown(
             "Miejsce pomiaru",
             _SITE_LABELS,
+            default=self.preferences.default_temperature_site,
         )
         bleeding_dropdown = self._enum_dropdown(
             "Krwawienie",
@@ -1041,6 +1105,7 @@ class RotzerCalendarApp:
             token = await authorization.get_token()
             self.storage = GoogleDriveStorage(GoogleDriveClient(token.access_token))
             await self._refresh_cycles()
+            await self._refresh_preferences()
             self.selected_tab = 0
             self._render()
         except DriveStorageError as error:
@@ -1048,6 +1113,47 @@ class RotzerCalendarApp:
             self.storage = None
             self._show_message(f"Nie udało się odczytać danych z Dysku Google. {error}")
             self._render()
+
+    async def _refresh_preferences(self) -> None:
+        if self.storage is None:
+            self.preferences = UserPreferences()
+            return
+        await self._refresh_access_token()
+        self.preferences = await asyncio.to_thread(self.storage.load_preferences)
+
+    async def _save_preferences(self, _: Event[ft.Button]) -> None:
+        if self.storage is None:
+            self._show_message("Połącz się z Google Drive, aby zapisać ustawienia.")
+            return
+        if self.preference_time_input is None or self.preference_site_dropdown is None:
+            self._show_message("Nie można odczytać ustawień pomiaru.")
+            return
+        try:
+            measurement_time = time.fromisoformat(
+                (self.preference_time_input.value or "").strip()
+            )
+            site_value = self.preference_site_dropdown.value
+            if site_value is None:
+                raise ValueError("Wybierz domyślne miejsce pomiaru.")
+            preferences = UserPreferences(
+                default_measurement_time=measurement_time,
+                default_temperature_site=TemperatureSite(site_value),
+            )
+            self.loading = True
+            self._render()
+            await self._refresh_access_token()
+            await asyncio.to_thread(self.storage.save_preferences, preferences)
+            self.preferences = preferences
+            self.loading = False
+            self._render()
+            self._show_message("Ustawienia zapisano na Dysku Google.")
+        except ValueError as error:
+            self._show_message(f"Sprawdź godzinę i miejsce pomiaru. {error}")
+        except DriveStorageError as error:
+            self.loading = False
+            logger.warning("Drive preference save failed: {}", error)
+            self._render()
+            self._show_message(f"Nie zapisano ustawień. {error}")
 
     async def _on_sign_in(self, _: Event[ft.Button]) -> None:
         if not self.disclaimer_accepted:
@@ -1080,6 +1186,7 @@ class RotzerCalendarApp:
     async def _on_sign_out(self, _: Event[ft.OutlinedButton]) -> None:
         self.storage = None
         self.cycles = []
+        self.preferences = UserPreferences()
         self.active_cycle_id = None
         self.page.logout()
         self._render()
@@ -1087,6 +1194,7 @@ class RotzerCalendarApp:
     async def _on_logout(self, _: Event[ft.Page]) -> None:
         self.storage = None
         self.cycles = []
+        self.preferences = UserPreferences()
         self._render()
 
     async def _refresh_cycles(self) -> None:

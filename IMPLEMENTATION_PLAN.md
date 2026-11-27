@@ -45,13 +45,13 @@ generate medical or fertility advice from unverified material.
 
 | Workstream | Status | Implemented / remaining |
 |---|---|---|
-| Foundation and product contracts | Partial | Typed, validated cycle and observation models with versioned JSON; no classification/calculation models yet. |
+| Foundation and product contracts | Partial | Typed, validated cycle, observation, and preference models with versioned JSON; no classification/calculation models yet. |
 | Method reference and calculation domain | Blocked | No fertility classifications or Rötzer calculations; authoritative sources and qualified review are needed first. |
 | Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index, cycle, and export operations; a secret-safe Android OAuth flow and live Android validation are outstanding. |
 | Application shell and onboarding | Partial | Polish Flet shell, light theme, one sans-serif font, four destinations, disclaimer, and sign-in entry point; Android auth is not release-ready. |
 | Observation entry and editable charts | Partial | Daily observation forms, historical upsert, cycle rollover, and charts; no method rows or rule assistance. |
 | Cycle history and comparison | Partial | History, 2–3 cycle selection, day/peak alignment, and overlays; no computed comparison metrics. |
-| Settings, reminders, and exports | Partial | PNG/PDF single/all-cycle exports uploaded to Drive; reminders and complete account/settings workflows remain. |
+| Settings, reminders, and exports | Partial | Measurement defaults persist in Drive and prefill entry; PNG/PDF exports are uploaded to Drive. Android reminders and complete account/settings workflows remain. |
 | Privacy, compliance, and release readiness | Not started | Privacy policy, Play requirements review, Android build/device testing, and release validation remain. |
 
 ### 1. Foundation and product contracts

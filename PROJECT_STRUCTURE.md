@@ -28,7 +28,8 @@ RotzerCalendar/
 │       ├── __init__.py                # Package initialization and public entry point
 │       ├── models/                    # Cycle and observation domain models
 │       │   ├── __init__.py            # Domain model package
-│       │   └── cycle.py               # Cycle and daily-observation data models
+│       │   ├── cycle.py               # Cycle and daily-observation data models
+│       │   └── preferences.py         # User measurement-entry defaults
 │       ├── services/                  # Google Drive and export integrations
 │       │   ├── __init__.py            # Integration package
 │       │   ├── chart_export.py        # Cycle, comparison, PNG, and PDF chart exports
@@ -39,7 +40,8 @@ RotzerCalendar/
 │           └── app.py                 # Onboarding, navigation, and observation workflows
 ├── tests/
 │   ├── models/                        # Tests mirroring src/rotzercalendar/models/
-│   │   └── test_cycle.py              # Cycle and daily-observation model tests
+│   │   ├── test_cycle.py              # Cycle and daily-observation model tests
+│   │   └── test_preferences.py        # User preference validation and serialization
 │   ├── services/                      # Tests mirroring src/rotzercalendar/services/
 │   │   ├── test_chart_export.py       # PNG/PDF chart and comparison tests
 │   │   ├── test_cycle_workflow.py     # Historical edits and cycle rollover tests

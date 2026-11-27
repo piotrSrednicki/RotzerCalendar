@@ -2,9 +2,10 @@
 
 A Polish-language cycle observation app built with Flet. The current
 implementation includes Google Drive JSON storage, daily observation entry and
-historical editing, cycle charts, cycle comparison, and PNG/PDF exports saved to
-Drive. Google Drive is the only persistent data store; the app does not use a
-local database or offline write queue.
+historical editing, Drive-backed measurement defaults, cycle charts, cycle
+comparison, and PNG/PDF exports saved to Drive. Google Drive is the only
+persistent data store; the app does not use a local database or offline write
+queue. Android reminders are not yet available.
 
 The app does not yet calculate or provide Rötzer-method fertility
 classifications. Those calculations are gated on review of authoritative
