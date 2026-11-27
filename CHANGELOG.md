@@ -4,6 +4,16 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Update SRS to allow editing historical cycles and observations, use only a
+  light theme, and include all tracked repository files in the recommended
+  project structure.
+- Restore descriptions for each file and directory in the recommended project
+  structure.
+- Make the recommended test directories mirror the application models,
+  services, and UI structure.
+- Update SRS project structure to include the single sans-serif font file.
+- Update SRS to require Google Drive as the only persistent data store and remove
+  local database and offline-operation requirements.
 - Add Loguru as a runtime dependency for application logging.
 - Add mypy, Ruff, pydoclint with its Flake8 plugin, pytest, and pre-commit as
   development tools.

@@ -9,7 +9,7 @@
 
 ## 1. Product overview and architecture goals
 
-The application is a Polish-language, offline-first fertility-awareness logbook based on the Rötzer symptothermal method (Metoda Rötzera).
+The application is a Polish-language, Google Drive-based fertility-awareness logbook based on the Rötzer symptothermal method (Metoda Rötzera).
 
 ### Technology
 
@@ -19,8 +19,10 @@ The application is a Polish-language, offline-first fertility-awareness logbook 
 
 ### Storage and synchronization
 
-- **Local cache:** SQLite or JSON in the app's private storage. Users must be able to record morning temperatures offline, including in airplane mode.
-- **Cloud storage:** Synchronize data to a dedicated folder in the user's Google Drive, for example `/Karta_Rotzera_NPR/`.
+- **Required storage:** The user's Google Drive is the app's persistent data store and source of truth. Google sign-in and Drive access are required to use the app and its saved data.
+- **No local database:** The app must not require SQLite or another local database. A local database is not needed for installation, operation, or data persistence.
+- **Connectivity:** Reading and saving data requires an internet connection and access to Google Drive; offline entry, including in airplane mode, is not required.
+- **Cloud storage:** Store data in a dedicated folder in the user's Google Drive: `/Karta_Rotzera_NPR/`.
 - **File format:** Prefer one JSON file per cycle (for example, `cykl_001_2026-03.json`) and a lightweight `index.json` summary. This limits writes during daily edits, supports loading and comparing individual cycles, and helps protect historical data from corruption.
 
 ## 2. Functional requirements
@@ -37,7 +39,7 @@ Users must be able to tap a chart day or open a quick-entry bottom sheet to reco
 
 #### Basal body temperature (Temperatura podstawowa - PTC)
 
-- Numeric temperature input from 35.50 °C to 41.00 °C, to two decimal places.
+- Numeric temperature input from 35.50 °C to 40.00 °C, to two decimal places.
 - Quick increment/decrement controls of +0.05 °C and -0.05 °C.
 - Measurement time (Godzina pomiaru).
 - Measurement site (Miejsce): usta, pochwa, or odbyt.
@@ -126,6 +128,8 @@ Also provide free-text description / notes (Opis / Notatki).
 
 Browse past cycles and show each cycle's start date, duration, mucus peak day, temperature shift day, and luteal phase length.
 
+- Users must be able to edit previously saved cycle data and daily observations, not only the current cycle.
+
 #### Cycle comparison (Porównaj cykle)
 
 - Allow selection of two or three cycles.
@@ -148,13 +152,12 @@ Browse past cycles and show each cycle's start date, duration, mucus peak day, t
 
 ### Export and backup
 
-- Allow export of an individual cycle chart as PNG or PDF.
-- Save exported charts directly to the same Google Drive folder.
-- Make it easy for users to share a chart with an NFP instructor (doradca NPR) or doctor.
+- Allow export of an individual cycle chart as PNG or PDF and export of all charts at once into 1 PNG or PDF.
 
 ## 4. UI / UX requirements
 
-- Use Material 3 with light and dark themes (`ft.ThemeMode.LIGHT` / `DARK`).
+- Use Material 3 with the light theme only (`ft.ThemeMode.LIGHT`); do not provide a dark theme or theme selector.
+- Support only one font family: sans-serif. Use it consistently throughout the app; do not provide font selection or additional font families.
 - Use a warm, calm clinical / wellness palette, such as soft sage green, warm cream, terracotta for bleeding, and sky blue for mucus.
 - Provide bottom navigation with four tabs:
   - **Wykres:** Current-cycle chart and a floating action button for today's entry.
@@ -181,28 +184,58 @@ These are product requirements and planning assumptions to verify against curren
 
 - Plan to target Android 16 (API level 36) for new Play Store submissions from August 31, 2026, subject to confirmation of the policy in force at release.
 - Publish a public Privacy Policy URL (for example, using GitHub Pages).
-- The policy must state that cycle data is stored exclusively on the user's device and personal Google Drive, and is never stored on developer servers.
+- The policy must state that cycle data is stored in the user's personal Google Drive, is not stored in a local database or on developer servers, and requires Google Drive access.
 
 ## 6. Recommended project structure
 
 ```text
-karta_rotzera/
-├── main.py                  # Flet entry point and routing
-├── pyproject.toml           # Flet build metadata, package name, icons, permissions, API 36
-├── models/
-│   ├── cycle.py             # Cycle and DailyEntry dataclasses / Pydantic models
-│   └── rotzer_rules.py      # Cover line, 3-over-6 shift check, Döring calculation
-├── services/
-│   ├── local_storage.py     # Offline-first JSON / SQLite persistence
-│   ├── gdrive_sync.py       # Google OAuth2 (drive.file), folder and file sync
-│   └── pdf_export.py        # Render cycle chart to PDF
-├── ui/
-│   ├── chart_view.py        # Interactive temperature and symptom grid
-│   ├── entry_sheet.py       # Fast daily-entry bottom sheet
-│   ├── cycles_view.py       # Historical cycle list and statistics
-│   ├── compare_view.py      # Multi-cycle overlay chart and comparison table
-│   └── settings_view.py     # Drive connection, reminders, disclaimers
+RotzerCalendar/
+├── .gitignore                         # Files excluded from version control
+├── .pre-commit-config.yaml            # Pre-commit and pre-push hook configuration
+├── .python-version                    # Python version used by uv
+├── AGENTS.md                          # Coding and agent instructions
+├── CHANGELOG.md                       # Project change history
+├── DEVELOPMENT.md                     # Developer setup, checks, and workflows
+├── Makefile                           # Development and dependency-management commands
+├── README.md                          # User-facing app overview and usage
+├── SRS.md                             # Software requirements specification
+├── main.py                            # Application launch entry point
+├── pyproject.toml                     # Package metadata, dependencies, and tool settings
+├── ruff.toml                          # Ruff linting and formatting configuration
+├── uv.lock                            # Locked dependency versions
+├── src/
+│   └── rotzercalendar/                # Application package
+│       ├── __init__.py                # Package initialization and public entry point
+│       ├── models/                    # Cycle, observation, and rule-domain models
+│       │   ├── cycle.py               # Cycle and daily-observation data models
+│       │   └── rotzer_rules.py        # Rötzer chart and rule calculations
+│       ├── services/                  # Google Drive and export integrations
+│       │   ├── drive_storage.py       # Read and write app data in Google Drive
+│       │   ├── gdrive_sync.py         # Google OAuth and Drive folder/file operations
+│       │   └── pdf_export.py          # Export cycle charts as PDF
+│       └── ui/                        # Flet screens and interaction components
+│           ├── chart_view.py          # Current-cycle chart and observations
+│           ├── entry_sheet.py         # Daily observation entry and editing
+│           ├── cycles_view.py         # Cycle history and statistics
+│           ├── compare_view.py        # Cycle comparison and overlaid charts
+│           └── settings_view.py       # Drive connection, reminders, and disclaimers
+├── tests/
+│   ├── models/                         # Tests mirroring src/rotzercalendar/models/
+│   │   ├── test_cycle.py               # Cycle and daily-observation model tests
+│   │   └── test_rotzer_rules.py        # Rötzer rule calculation tests
+│   ├── services/                       # Tests mirroring src/rotzercalendar/services/
+│   │   ├── test_drive_storage.py       # Google Drive data storage tests
+│   │   ├── test_gdrive_sync.py         # OAuth and Drive sync tests
+│   │   └── test_pdf_export.py          # PDF export tests
+│   ├── ui/                             # Tests mirroring src/rotzercalendar/ui/
+│   │   ├── test_chart_view.py          # Chart screen tests
+│   │   ├── test_entry_sheet.py         # Observation entry and editing tests
+│   │   ├── test_cycles_view.py         # Cycle history screen tests
+│   │   ├── test_compare_view.py        # Cycle comparison screen tests
+│   │   └── test_settings_view.py       # Settings screen tests
+│   └── test_placeholder.py             # Existing pytest placeholder
 └── assets/
-    ├── icon.png             # 512x512 app icon
-    └── fonts/               # Sans-serif font supporting Polish diacritics
+    ├── icon.png                       # Application icon
+    └── fonts/
+        └── SansSerif-Regular.ttf      # App's only font; supports Polish diacritics
 ```
