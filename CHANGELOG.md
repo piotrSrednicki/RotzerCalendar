@@ -4,6 +4,12 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Add clickable cycle-day controls below charts to edit saved observations or
+  start an entry for a missing day.
+- Explain missing temperatures, mucus-peak markers, and incomplete cycle length
+  in comparison summaries without hiding selected cycles.
+- Show completed cycle lengths, including the average and range of up to the
+  six most recent cycles, while excluding ongoing cycles.
 - Add a Polish in-app tutorial explaining cycle setup, Drive-backed observations,
   history, comparisons, exports, and the app's non-diagnostic scope.
 - Resolve the chart font independently of the process working directory, fixing

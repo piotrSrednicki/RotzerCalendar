@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Callable
 from datetime import date, time
 from decimal import Decimal
 from typing import cast
@@ -198,6 +199,122 @@ def test_empty_chart_shows_clearly_labeled_illustrative_graph() -> None:
     assert isinstance(graph, ft.Image)
     assert graph.src
     assert not app.cycles
+
+
+def test_chart_day_controls_open_the_selected_observation_date() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle(
+        "1",
+        date(2026, 1, 1),
+        observations=(
+            DailyObservation(observed_on=date(2026, 1, 1)),
+            DailyObservation(observed_on=date(2026, 1, 3)),
+        ),
+    )
+
+    chart = app._chart_image(cycle)
+
+    assert isinstance(chart, ft.Column)
+    day_controls = chart.controls[2]
+    assert isinstance(day_controls, ft.Row)
+    day_buttons = [
+        control
+        for control in day_controls.controls
+        if isinstance(control, ft.TextButton)
+    ]
+    assert [button.content for button in day_buttons] == [
+        "D1 · 01.01",
+        "D2 · 02.01",
+        "D3 · 03.01",
+    ]
+    assert day_buttons[1].tooltip == "Dodaj obserwację"
+    assert day_buttons[2].tooltip == "Edytuj zapisany pomiar"
+
+    assert day_buttons[1].on_click is not None
+    click_handler = cast(
+        Callable[[Event[ft.TextButton]], None], day_buttons[1].on_click
+    )
+    click_handler(cast(Event[ft.TextButton], None))
+
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Container)
+    form = page.dialog.content.content
+    assert isinstance(form, ft.Column)
+    date_field = next(
+        control
+        for control in form.controls
+        if isinstance(control, ft.TextField) and control.label == "Data (RRRR-MM-DD)"
+    )
+    assert date_field.value == "2026-01-02"
+
+
+def test_comparison_explains_missing_temperature_peak_and_open_cycle_data() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    complete_cycle = Cycle(
+        "1",
+        date(2026, 1, 1),
+        end_date=date(2026, 1, 28),
+        observations=(
+            DailyObservation(
+                observed_on=date(2026, 1, 1),
+                temperature_c=Decimal("36.40"),
+                measured_at=time(6, 30),
+                temperature_site=TemperatureSite.MOUTH,
+                mucus_peak=True,
+            ),
+        ),
+    )
+    incomplete_cycle = Cycle(
+        "2",
+        date(2026, 2, 1),
+        observations=(DailyObservation(observed_on=date(2026, 2, 1)),),
+    )
+    app.cycles = [complete_cycle, incomplete_cycle]
+    app.comparison_cycle_ids = ["1", "2", ""]
+    app.comparison_alignment = "mucus_peak"
+
+    comparison = app._comparison_view()
+
+    assert isinstance(comparison, ft.Container)
+    assert isinstance(comparison.content, ft.Column)
+    complete_status = comparison.content.controls[9]
+    incomplete_status = comparison.content.controls[12]
+    assert isinstance(complete_status, ft.Text)
+    assert isinstance(incomplete_status, ft.Text)
+    assert "Brak pomiarów temperatury" not in complete_status.value
+    assert "Brak oznaczonego szczytu śluzu" not in complete_status.value
+    assert "Brak pomiarów temperatury" in incomplete_status.value
+    assert "Brak oznaczonego szczytu śluzu" in incomplete_status.value
+    assert "Cykl trwa" in incomplete_status.value
+
+
+def test_cycle_history_shows_completed_cycle_length_statistics() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.cycles = [
+        Cycle("1", date(2026, 1, 1), end_date=date(2026, 1, 27)),
+        Cycle("2", date(2026, 2, 1), end_date=date(2026, 3, 1)),
+        Cycle("3", date(2026, 3, 2)),
+    ]
+
+    history = app._cycles_view()
+
+    assert isinstance(history, ft.Container)
+    assert isinstance(history.content, ft.Column)
+    stats = history.content.controls[2]
+    assert isinstance(stats, ft.Text)
+    assert "ostatnich 2 zakończonych cykli: 28,0 dni" in stats.value
+    assert "zakres: 27–29 dni" in stats.value
+    newest_card = history.content.controls[3]
+    assert isinstance(newest_card, ft.Card)
+    card_container = newest_card.content
+    assert isinstance(card_container, ft.Container)
+    card = card_container.content
+    assert isinstance(card, ft.Column)
+    assert isinstance(card.controls[2], ft.Text)
+    assert card.controls[2].value == "Trwa"
 
 
 def test_app_builds_edit_form_for_selected_historical_date() -> None:

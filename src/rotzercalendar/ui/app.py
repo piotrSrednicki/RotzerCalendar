@@ -344,7 +344,9 @@ class RotzerCalendarApp:
                                     weight=ft.FontWeight.W_600,
                                     color=_TEXT,
                                 ),
-                                self._chart_image(_illustrative_chart_cycle()),
+                                self._chart_image(
+                                    _illustrative_chart_cycle(), interactive=False
+                                ),
                                 ft.Text(
                                     "Przykładowe wartości nie są normą ani "
                                     "wskazówką medyczną. Zapisz własne obserwacje, "
@@ -482,9 +484,41 @@ class RotzerCalendarApp:
                 color=_MUTED,
             ),
         ]
+        completed_cycles = sorted(
+            (cycle for cycle in self.cycles if cycle.end_date is not None),
+            key=lambda cycle: cycle.start_date,
+        )
+        recent_cycles = completed_cycles[-6:]
+        if recent_cycles:
+            lengths = [
+                (cycle.end_date - cycle.start_date).days + 1
+                for cycle in recent_cycles
+                if cycle.end_date is not None
+            ]
+            average_length = f"{sum(lengths) / len(lengths):.1f}".replace(".", ",")
+            items.append(
+                ft.Text(
+                    f"Średnia długość ostatnich {len(lengths)} zakończonych "
+                    f"cykli: {average_length} dni · zakres: "
+                    f"{min(lengths)}–{max(lengths)} dni",
+                    color=_MUTED,
+                )
+            )
+        else:
+            items.append(
+                ft.Text(
+                    "Statystyki długości pojawią się po zakończeniu pierwszego cyklu.",
+                    color=_MUTED,
+                )
+            )
         for cycle in reversed(self.cycles):
-            end_date = (
+            end_date_text = (
                 cycle.end_date.isoformat() if cycle.end_date is not None else "trwa"
+            )
+            cycle_status = (
+                f"Zakończony · {(cycle.end_date - cycle.start_date).days + 1} dni"
+                if cycle.end_date is not None
+                else "Trwa"
             )
             items.append(
                 self._card(
@@ -506,9 +540,10 @@ class RotzerCalendarApp:
                                 ]
                             ),
                             ft.Text(
-                                f"{cycle.start_date.isoformat()} – {end_date}",
+                                f"{cycle.start_date.isoformat()} – {end_date_text}",
                                 color=_MUTED,
                             ),
+                            ft.Text(cycle_status, color=_MUTED),
                             ft.Row(
                                 [
                                     ft.TextButton(
@@ -634,14 +669,26 @@ class RotzerCalendarApp:
             temperature_count = sum(
                 item.temperature_c is not None for item in cycle.observations
             )
+            comparison_status = f"Pomiary temperatury: {temperature_count}"
+            if temperature_count == 0:
+                comparison_status += " · Brak pomiarów temperatury do porównania."
+            if self.comparison_alignment == "mucus_peak" and not any(
+                item.mucus_peak for item in cycle.observations
+            ):
+                comparison_status += (
+                    " · Brak oznaczonego szczytu śluzu; nie można wyrównać tego cyklu."
+                )
+            if cycle.end_date is None:
+                comparison_status += (
+                    " · Cykl trwa; jego długość nie jest jeszcze znana."
+                )
             items.extend(
                 [
                     ft.Text(f"Cykl {cycle.cycle_id}", color=_TEXT, size=17),
                     self._chart_image(cycle),
                     ft.Text(
                         f"Rozpoczęcie: {cycle.start_date.isoformat()} · "
-                        f"Pomiary temperatury: "
-                        f"{temperature_count}",
+                        f"{comparison_status}",
                         color=_MUTED,
                     ),
                 ]
@@ -1375,9 +1422,9 @@ class RotzerCalendarApp:
             self.cycles[-1],
         )
 
-    def _chart_image(self, cycle: Cycle) -> ft.Control:
+    def _chart_image(self, cycle: Cycle, interactive: bool = True) -> ft.Control:
         try:
-            return ft.Image(
+            chart: ft.Control = ft.Image(
                 src=self.exporter.to_png(cycle),
                 fit=ft.BoxFit.CONTAIN,
                 width=760,
@@ -1386,10 +1433,42 @@ class RotzerCalendarApp:
             )
         except ChartExportError as error:
             logger.exception("Could not render cycle chart: {}", error)
-            return ft.Text(
+            chart = ft.Text(
                 "Wykres jest niedostępny. Zapisane obserwacje pozostają bez zmian.",
                 color=_TERRACOTTA,
             )
+        if not interactive or not cycle.observations:
+            return chart
+
+        observed_dates = {item.observed_on for item in cycle.observations}
+        last_chart_date = max(observed_dates)
+        day_buttons: list[ft.Control] = []
+        chart_length = (last_chart_date - cycle.start_date).days + 1
+        for day_offset in range(chart_length):
+            observed_on = cycle.start_date + timedelta(days=day_offset)
+            has_observation = observed_on in observed_dates
+            day_buttons.append(
+                ft.TextButton(
+                    f"D{day_offset + 1} · {observed_on:%d.%m}",
+                    icon=ft.Icons.EDIT_OUTLINED if has_observation else ft.Icons.ADD,
+                    tooltip=(
+                        "Edytuj zapisany pomiar"
+                        if has_observation
+                        else "Dodaj obserwację"
+                    ),
+                    on_click=lambda _, selected_date=observed_on: self._edit_day(
+                        cycle, selected_date
+                    ),
+                )
+            )
+        return ft.Column(
+            [
+                chart,
+                ft.Text("Wybierz dzień na wykresie, aby dodać lub edytować wpis:"),
+                ft.Row(day_buttons, wrap=True, spacing=4, run_spacing=2),
+            ],
+            spacing=8,
+        )
 
     def _observation_tiles(self, cycle: Cycle) -> list[ft.Control]:
         tiles: list[ft.Control] = []

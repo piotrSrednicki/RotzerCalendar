@@ -1,6 +1,10 @@
 - Dodać do repo dokumenty z wiedzą na temat metody rotzera, zdecydować w jakim formacie powinny być (np. dokument co dostaliśmy od babki) jako późniejszy input dla chatbota AI w aplikacji
 - [x] Dodać krótki samouczek w aplikacji: rozpoczęcie cyklu, codzienne wpisy,
   historia, porównanie cykli i eksport.
+- [x] Umożliwić wybór dowolnego dnia widocznego cyklu z poziomu wykresu w celu
+  dodania lub edycji obserwacji.
+- [x] Pokazać długość zakończonych cykli i ostatnie statystyki długości oraz
+  wyjaśnić braki danych w porównaniach.
 - Zweryfikować natywny przepływ OAuth dla Androida przez build aplikacji i test rzeczywistego dostępu do Google Drive.
 - Skonfigurować Android OAuth client dla nazwy pakietu i certyfikatu podpisującego; nie umieszczać sekretu klienta w APK.
 - Sprawdzić wymagania Google Play dotyczące usuwania kont i danych dla finalnego modelu logowania; wdrożyć wymagane usuwanie, jeśli ma zastosowanie.

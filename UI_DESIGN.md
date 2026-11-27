@@ -47,6 +47,11 @@ The chart's top rows display cycle day, calendar date, and measurement time. Bel
 
 Use the chart as the primary route into observation editing: selecting any day opens its saved observation, while the add action creates an entry for the current day. The full-screen chart and historical cycle chart must use the same markers, labels, and interaction behavior.
 
+Provide a compact, accessible day selector with the chart so each displayed
+cycle day can be opened or filled in, including days without a saved
+observation. Distinguish days with saved entries from empty days and open the
+observation form preselected to the chosen date.
+
 ## Full chart and cycle detail
 
 The full chart expands the current chart to show the complete cycle. Keep the selected cycle and date range visible in the header, and provide a control to switch cycles without returning to the history page.
@@ -81,7 +86,12 @@ After save, confirm whether Drive accepted the update and refresh the affected c
 
 ## Cykle — history
 
-Place aggregate statistics above the chronological cycle list. The summary can show average cycle length and the recent range. Each cycle card should show cycle dates and method-based metrics defined in [ROTZER_METHOD.md](ROTZER_METHOD.md):
+Place descriptive statistics above the chronological cycle list: average length
+and recent range for up to the six most recently completed cycles. Do not include
+ongoing cycles in those statistics. Show an honest empty state until a cycle has
+been completed. Each cycle card should show cycle dates, current/completed
+status, length when completed, and method-based metrics defined in
+[ROTZER_METHOD.md](ROTZER_METHOD.md):
 
 - Cycle number and current/completed status.
 
@@ -96,6 +106,10 @@ Place cycle selection before the graph. Allow selection of two or three cycles a
 Show the overlaid temperature graph below the controls. Keep the cycle legend near the graph and use consistent, distinct line styles or markers as well as color. Below it, show the method-defined comparison metrics.
 
 If required data is missing from a selected cycle, keep the cycle visible and explain which value cannot be compared. Do not invent values or silently omit a selected cycle.
+
+Explicitly identify cycles with no recorded temperatures, missing mucus-peak
+markers when peak alignment is selected, and cycles still in progress whose
+length is not yet known. Keep incomplete cycles visible in the comparison.
 
 ## Ustawienia — settings
 
