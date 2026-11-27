@@ -1,16 +1,18 @@
 [project]
 name = "RotzerCalendar"
 version = "0.1.0"
-description = "Add your description here"
+description = "A Flet app for tracking Rötzer method observations"
 readme = "README.md"
 authors = [
     { name = "Piotr Średnicki", email = "peter.sr.programmer@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "flet[all]>=0.28.3",
+]
 
 [project.scripts]
-rotzercalendar = "rotzercalendar:main"
+rotzercalendar = "rotzercalendar:run"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
