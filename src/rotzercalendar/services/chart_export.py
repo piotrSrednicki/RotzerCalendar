@@ -34,11 +34,23 @@ class ChartExportError(RuntimeError):
     """A chart export could not be generated."""
 
 
+def _default_font_path() -> Path:
+    asset_path = Path("assets/fonts/SansSerif-Regular.ttf")
+    candidates = [Path.cwd() / asset_path]
+    candidates.extend(
+        parent / asset_path for parent in Path(__file__).resolve().parents
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
+
+
 class CycleChartExporter:
     """Render a cycle's recorded temperatures and observation markers."""
 
     def __init__(self, font_path: Path | None = None) -> None:
-        self._font_path = font_path or Path("assets/fonts/SansSerif-Regular.ttf")
+        self._font_path = font_path or _default_font_path()
 
     def to_png(self, cycle: Cycle) -> bytes:
         """Return a PNG chart of recorded temperatures and observations."""

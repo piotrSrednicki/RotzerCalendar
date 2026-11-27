@@ -4,6 +4,12 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Add a Polish in-app tutorial explaining cycle setup, Drive-backed observations,
+  history, comparisons, exports, and the app's non-diagnostic scope.
+- Resolve the chart font independently of the process working directory, fixing
+  unavailable cycle graphs when Flet runs from another directory.
+- Show a clearly labeled, non-persisted illustrative temperature graph before
+  the user has recorded a cycle, so first-run users can preview the chart.
 - Start the local app in Flet web-browser mode on the fixed OAuth callback port
   so the callback transport is available; native desktop mode raised
   `NotImplementedError` on login.

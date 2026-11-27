@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, time, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Mapping, TypeVar, cast
@@ -109,6 +109,32 @@ class ObservationFormData:
     intercourse: bool
     lh_test_positive: bool
     notes: str
+
+
+def _illustrative_chart_cycle() -> Cycle:
+    start_date = date.today() - timedelta(days=6)
+    sample_temperatures = (
+        "36.42",
+        "36.48",
+        "36.45",
+        "36.53",
+        "36.49",
+        "36.58",
+        "36.54",
+    )
+    return Cycle(
+        cycle_id="PRZYKŁAD",
+        start_date=start_date,
+        observations=tuple(
+            DailyObservation(
+                observed_on=start_date + timedelta(days=index),
+                temperature_c=Decimal(temperature),
+                measured_at=time(7, 0),
+                temperature_site=TemperatureSite.MOUTH,
+            )
+            for index, temperature in enumerate(sample_temperatures)
+        ),
+    )
 
 
 def _google_provider() -> GoogleOAuthProvider | None:
@@ -296,14 +322,45 @@ class RotzerCalendarApp:
     def _chart_view(self) -> ft.Control:
         cycle = self._active_cycle()
         if cycle is None:
-            return self._empty_state(
-                "Nie masz jeszcze zapisanego cyklu.",
-                "Rozpocznij cykl, zapisując pierwszy dzień krwawienia.",
-                ft.FilledButton(
-                    "Rozpocznij cykl",
-                    icon=ft.Icons.ADD,
-                    on_click=lambda _: self._show_observation_form(new_cycle=True),
-                ),
+            return self._scrollable(
+                [
+                    ft.Text(
+                        "Nie masz jeszcze zapisanego cyklu.",
+                        size=23,
+                        weight=ft.FontWeight.W_600,
+                        color=_TEXT,
+                    ),
+                    ft.Text(
+                        "Poniższy wykres jest wyłącznie ilustracją. Zawiera "
+                        "fikcyjne pomiary i nie został zapisany na Dysku Google.",
+                        color=_MUTED,
+                    ),
+                    self._card(
+                        ft.Column(
+                            [
+                                ft.Text(
+                                    "Przykładowy wykres temperatury",
+                                    size=17,
+                                    weight=ft.FontWeight.W_600,
+                                    color=_TEXT,
+                                ),
+                                self._chart_image(_illustrative_chart_cycle()),
+                                ft.Text(
+                                    "Przykładowe wartości nie są normą ani "
+                                    "wskazówką medyczną. Zapisz własne obserwacje, "
+                                    "aby zobaczyć swój wykres.",
+                                    color=_MUTED,
+                                    size=12,
+                                ),
+                            ]
+                        )
+                    ),
+                    ft.FilledButton(
+                        "Rozpocznij cykl",
+                        icon=ft.Icons.ADD,
+                        on_click=lambda _: self._show_observation_form(new_cycle=True),
+                    ),
+                ]
             )
         latest = max(
             cycle.observations, key=lambda item: item.observed_on, default=None
@@ -705,6 +762,49 @@ class RotzerCalendarApp:
                             ),
                         ],
                         spacing=12,
+                    )
+                ),
+                self._card(
+                    ft.Column(
+                        [
+                            ft.Text(
+                                "Jak korzystać z aplikacji",
+                                size=18,
+                                weight=ft.FontWeight.W_600,
+                                color=_TEXT,
+                            ),
+                            ft.Text(
+                                "1. Zapisz pierwszy dzień krwawienia, aby "
+                                "rozpocząć cykl.",
+                                color=_MUTED,
+                            ),
+                            ft.Text(
+                                "2. Dodawaj codzienne obserwacje. Zapis "
+                                "wymaga połączenia z Google Drive.",
+                                color=_MUTED,
+                            ),
+                            ft.Text(
+                                "3. Otwórz wykres lub historię cykli, aby "
+                                "przeglądać i edytować zapisane dni.",
+                                color=_MUTED,
+                            ),
+                            ft.Text(
+                                "4. W zakładce Porównaj zestaw od dwóch do "
+                                "trzech cykli.",
+                                color=_MUTED,
+                            ),
+                            ft.Text(
+                                "5. Wybierz PNG lub PDF w sekcji Eksport, "
+                                "aby zapisać wykresy na swoim Dysku Google.",
+                                color=_MUTED,
+                            ),
+                            ft.Text(
+                                "Aplikacja jest dziennikiem obserwacji, nie "
+                                "diagnozuje ani nie udziela porad medycznych.",
+                                color=_MUTED,
+                            ),
+                        ],
+                        spacing=8,
                     )
                 ),
                 self._card(

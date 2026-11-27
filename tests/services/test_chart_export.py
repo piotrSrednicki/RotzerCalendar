@@ -1,7 +1,9 @@
 from datetime import date, time
 from decimal import Decimal
 from io import BytesIO
+from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from rotzercalendar.models.cycle import Cycle, DailyObservation, TemperatureSite
@@ -27,6 +29,17 @@ def test_chart_exporter_returns_png_with_cycle_content() -> None:
     assert png.startswith(b"\x89PNG\r\n\x1a\n")
     with Image.open(BytesIO(png)) as image:
         assert image.size == (1200, 840)
+
+
+def test_chart_exporter_finds_project_font_outside_repository_directory(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    png = CycleChartExporter().to_png(Cycle("1", date(2026, 1, 1)))
+
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_chart_exporter_returns_pdf() -> None:

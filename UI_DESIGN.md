@@ -28,7 +28,7 @@ Show this screen before the user reaches cycle data. Keep the introduction short
 
 Use one prominent action: **Zaloguj przez Google i połącz Dysk**. Beneath it, explain that an internet connection and Google Drive access are required to read and save data. On Android, request Drive authorization through the native Google authorization flow; do not ask for OAuth client secrets. For desktop development, explain the separate local OAuth configuration only when it is missing. While connecting, show progress and prevent duplicate submissions. On failure, explain that the account was not connected and offer retry. On success, confirm the connection and proceed to the chart.
 
-If Drive has no app folder yet, explain that the app will create it. If an existing folder is found, indicate that data is being restored before showing the user's cycles.
+If Drive has no app folder yet, explain that the app will create it. If an existing folder is found, indicate that data is being restored before showing the user's cycles. When no cycle has been saved yet, show a clearly marked illustrative chart with synthetic readings and explain that they are not saved and do not represent a medical norm or advice; keep the action to start a real cycle prominent.
 
 ## Wykres — current cycle
 
@@ -111,6 +111,11 @@ Use grouped cards in this order:
 5. **Informacje:** Method reference, medical disclaimer, and privacy-policy
    status. Show a link only after a public policy URL has been published; do not
    present a project-documentation draft as the user-facing policy.
+
+Include a short Polish usage tutorial in Settings that explains starting a
+cycle, saving daily observations to Google Drive, reviewing and editing history,
+comparing cycles, and exporting charts. State that the app does not diagnose or
+provide medical advice.
 
 Do not include a theme selector. If Drive is disconnected, show a prominent status and explain that saved data requires reconnecting to Google Drive.
 

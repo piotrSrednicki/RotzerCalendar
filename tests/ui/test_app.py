@@ -177,6 +177,29 @@ def test_app_renders_chart_and_comparison_views() -> None:
         assert page.navigation_bar is not None
 
 
+def test_empty_chart_shows_clearly_labeled_illustrative_graph() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+
+    chart_view = app._chart_view()
+    assert isinstance(chart_view, ft.Container)
+    content = chart_view.content
+    assert isinstance(content, ft.Column)
+    assert isinstance(content.controls[1], ft.Text)
+    assert "fikcyjne pomiary" in content.controls[1].value
+
+    chart_card = content.controls[2]
+    assert isinstance(chart_card, ft.Card)
+    card_container = chart_card.content
+    assert isinstance(card_container, ft.Container)
+    chart_column = card_container.content
+    assert isinstance(chart_column, ft.Column)
+    graph = chart_column.controls[1]
+    assert isinstance(graph, ft.Image)
+    assert graph.src
+    assert not app.cycles
+
+
 def test_app_builds_edit_form_for_selected_historical_date() -> None:
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
@@ -255,6 +278,29 @@ def test_settings_save_persists_measurement_defaults(
         default_measurement_time=time(7, 15),
         default_temperature_site=TemperatureSite.RECTUM,
     )
+
+
+def test_settings_include_a_short_drive_only_usage_tutorial() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+
+    view = app._settings_view()
+
+    assert isinstance(view, ft.Container)
+    assert isinstance(view.content, ft.Column)
+    tutorial_card = view.content.controls[3]
+    assert isinstance(tutorial_card, ft.Card)
+    card_container = tutorial_card.content
+    assert isinstance(card_container, ft.Container)
+    tutorial = card_container.content
+    assert isinstance(tutorial, ft.Column)
+    text = " ".join(
+        control.value for control in tutorial.controls if isinstance(control, ft.Text)
+    )
+    assert "pierwszy dzień krwawienia" in text
+    assert "Google Drive" in text
+    assert "od dwóch do trzech cykli" in text
+    assert "nie diagnozuje" in text
 
 
 def test_android_sign_in_uses_native_authorization_bridge(

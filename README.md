@@ -26,7 +26,7 @@ Install [uv](https://docs.astral.sh/uv/) and run:
 
 ```shell
 uv sync
-uv run flet run main.py
+make run
 ```
 
 The equivalent commands are available through the Makefile. Developer setup,
