@@ -108,6 +108,10 @@ class GoogleDriveClient:
             content_type=f"multipart/related; boundary={boundary}",
         )
 
+    def delete_file(self, file_id: str) -> None:
+        """Permanently delete a file the app is authorized to manage."""
+        self._request_bytes("DELETE", f"{API_BASE}/files/{quote(file_id, safe='')}")
+
     def update_file(self, file_id: str, content: bytes) -> dict[str, object]:
         return self._request(
             "PATCH",
@@ -257,6 +261,60 @@ class GoogleDriveStorage:
         """Upload an export into the app's Drive folder."""
         self.client.create_file(filename, mime_type, content, self._ensure_folder())
 
+    def delete_app_data(self) -> int:
+        """Delete app-managed files and remove the folder when it is empty."""
+        folders = self.client.list_files(
+            "name = 'Karta_Rotzera_NPR' and "
+            "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+            "id,name",
+        )
+        if not folders:
+            self._clear_cached_file_ids()
+            return 0
+        folder_id = folders[0].get("id")
+        if not isinstance(folder_id, str):
+            raise DriveStorageError("Google Drive returned an invalid folder ID")
+
+        children = self.client.list_files(
+            f"'{folder_id}' in parents and trashed = false",
+            "id,name",
+        )
+        app_files: list[dict[str, object]] = []
+        for item in children:
+            file_id = item.get("id")
+            filename = item.get("name")
+            if (
+                isinstance(file_id, str)
+                and isinstance(filename, str)
+                and _is_app_managed_filename(filename)
+            ):
+                app_files.append(item)
+        deleted_count = 0
+        try:
+            for item in app_files:
+                file_id = item.get("id")
+                if not isinstance(file_id, str):
+                    raise DriveStorageError(
+                        "Google Drive returned an invalid app data file ID"
+                    )
+                self.client.delete_file(file_id)
+                deleted_count += 1
+            remaining_files = self.client.list_files(
+                f"'{folder_id}' in parents and trashed = false",
+                "id,name",
+            )
+            if not remaining_files:
+                self.client.delete_file(folder_id)
+        except DriveStorageError as error:
+            self._clear_cached_file_ids()
+            raise DriveStorageError(
+                "Could not finish deleting app data from Google Drive. Some files "
+                "may already have been deleted; check the app folder and retry."
+            ) from error
+
+        self._clear_cached_file_ids()
+        return deleted_count
+
     def load_preferences(self) -> UserPreferences:
         """Load user preferences from Drive, returning defaults if not yet saved."""
         folder_id = self._ensure_folder()
@@ -328,6 +386,11 @@ class GoogleDriveStorage:
             raise DriveStorageError("Google Drive did not return the app folder ID")
         self._folder_id = folder_id
         return folder_id
+
+    def _clear_cached_file_ids(self) -> None:
+        self._folder_id = None
+        self._index_id = None
+        self._preferences_id = None
 
     def _get_index(self, folder_id: str) -> dict[str, object]:
         if self._index_id is not None:
@@ -417,6 +480,16 @@ def _parse_index(content: bytes) -> dict[str, object]:
 
 def _encode_index(index: dict[str, object]) -> bytes:
     return json.dumps(index, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _is_app_managed_filename(filename: str) -> bool:
+    if filename in {INDEX_NAME, PREFERENCES_NAME}:
+        return True
+    if filename.startswith("cycle_") and filename.endswith(".json"):
+        return True
+    if filename in {"wszystkie_cykle.png", "wszystkie_cykle.pdf"}:
+        return True
+    return filename.startswith("cykl_") and filename.endswith((".png", ".pdf"))
 
 
 def _http_transport(

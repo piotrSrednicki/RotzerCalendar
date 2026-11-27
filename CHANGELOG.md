@@ -4,6 +4,11 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Keep Flet CLI and web dependencies out of the Android runtime package to avoid
+  installing desktop-only packages on Android.
+- Add an explicit confirmation workflow to delete RotzerCalendar-managed cycle,
+  preference, and export files from Google Drive without deleting the Google
+  account or unrelated files in the app folder.
 - Show the Google Drive app folder and the most recent successful Drive
   read/write time for the current app session in Settings.
 - Add clickable cycle-day controls below charts to edit saved observations or

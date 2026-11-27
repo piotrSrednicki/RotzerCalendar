@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "flet[all]>=0.28.3",
+    "flet>=0.28.3",
     "loguru>=0.8.0",
     "pillow>=13.0.0",
     "python-dotenv>=1.2.4",
@@ -37,6 +37,8 @@ path = "native/rotzer_drive_auth"
 
 [dependency-groups]
 dev = [
+    "flet-cli>=0.28.3",
+    "flet-web>=0.28.3",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pydoclint[flake8]>=0.12.0",

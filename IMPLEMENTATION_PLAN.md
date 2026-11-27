@@ -47,12 +47,12 @@ generate medical or fertility advice from unverified material.
 |---|---|---|
 | Foundation and product contracts | Partial | Typed, validated cycle, observation, and preference models with versioned JSON; no classification/calculation models yet. |
 | Method reference and calculation domain | Blocked | No fertility classifications or Rötzer calculations; authoritative sources and qualified review are needed first. |
-| Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index recovery from intact cycle files, cycle, preference, and export operations. The Flet `GoogleOAuthProvider` is not used on Android; a native `AuthorizationClient` Flutter plugin is implemented, but Android compilation is blocked because the environment's JDK download failed TLS certificate verification; device validation remains outstanding. |
+| Google authentication and Drive-only persistence | Partial | Mock-tested Drive folder, index recovery from intact cycle files, cycle, preference, and export operations. Android uses a native `AuthorizationClient` Flutter plugin. Python packaging and Flutter dependency resolution now succeed; APK generation remains blocked until Android SDK API 36/BuildTools 28.0.3 and Windows Developer Mode for symlinks are available; device validation remains outstanding. |
 | Application shell and onboarding | Partial | Polish Flet shell, light theme, one sans-serif font, four destinations, disclaimer, and platform-specific sign-in guidance (native Drive authorization on Android; local OAuth configuration on desktop); native Android sign-in is wired but not build/device-validated. |
 | Observation entry and editable charts | Partial | Daily observation forms, historical upsert, cycle rollover, saved-data charts with selectable cycle-day controls, factual horizontally scrollable daily observation columns, and an explicitly labeled synthetic chart for first-run visualization; method-derived rule assistance remains gated on source review. |
 | Cycle history and comparison | Partial | History with current/completed states and recent completed-cycle length average/range, 2–3 cycle selection, day/peak alignment, overlays, and explicit missing-data states; method-derived comparison metrics await source review. |
 | Settings, reminders, and exports | Partial | Measurement defaults persist in Drive and prefill entry; PNG/PDF exports are uploaded to Drive; Settings show the Drive folder and actual last successful access in the current session. Android reminders remain unavailable, and device-specific validation is outstanding. |
-| Privacy, compliance, and release readiness | Partial | An unpublished privacy-policy draft and checked Play policy references exist; administrator/legal details, public hosting, deletion-flow applicability, accurate declarations, Android build/device testing, and release validation remain. |
+| Privacy, compliance, and release readiness | Partial | User-controlled deletion of app-owned Drive data is implemented; there is no separate RotzerCalendar account. An unpublished privacy-policy draft and checked Play policy references exist; administrator/legal details, public hosting, confirmation of account-deletion applicability, accurate declarations, Android build/device testing, and release validation remain. |
 
 ### 1. Foundation and product contracts
 
@@ -87,6 +87,10 @@ generate medical or fertility advice from unverified material.
   `native/rotzer_drive_auth/`. Configure a separate Android OAuth client with
   the final package name and signing-certificate SHA-1; pass short-lived access
   tokens to the Python Drive client without persisting them in app data or logs.
+- Android packaging separates development-only Flet CLI/web integrations from
+  the app runtime. Python packaging and Flutter dependency resolution succeed;
+  Flutter currently reports missing Android SDK API 36/BuildTools 28.0.3 and
+  requires Windows Developer Mode for plugin symlinks before APK generation.
 - Preserve the Drive client boundary so that access tokens can be refreshed or
   reacquired through the native bridge before each Drive operation. Surface
   revoked permission, token expiry, and authorization cancellation explicitly.
@@ -149,10 +153,11 @@ generate medical or fertility advice from unverified material.
   add the administrator's identity and publish a stable HTTPS webpage that is
   publicly accessible worldwide without login. Link it in the app and Play
   Store listing.
-- Assess Google Play account and data deletion requirements against the final
-  Google sign-in/account model. The current app has no separate
-  RotzerCalendar-account creation or in-app data-deletion flow; do not claim
-  deletion support until the required behavior is implemented and tested.
+- Verify Google Play account and data-deletion requirements against the final
+  Google sign-in/account model. The app now lets users delete app-managed Drive
+  data, but has no separate RotzerCalendar account; confirm whether any
+  additional account-deletion flow is required and do not describe Drive-data
+  deletion as Google-account deletion.
 - Complete the applicable Health apps declaration (Period Tracking), Data
   safety form, and other App content declarations. Review every bundled SDK and
   the Drive transfer flow before making disclosures.
@@ -175,9 +180,10 @@ generate medical or fertility advice from unverified material.
 - **Android OAuth and Drive API:** The current Flet Google provider requires a
   client secret. Google's Android guidance recommends `AuthorizationClient` for
   Drive authorization and an Android OAuth client. A native bridge is
-  implemented but still needs to compile and pass real device testing. Current
-  APK build is blocked before compilation because the automatic JDK download
-  fails local TLS certificate verification; do not bypass certificate checks.
+  implemented but still needs to compile and pass real device testing. APK
+  generation currently needs Android SDK API 36/BuildTools 28.0.3 and Windows
+  Developer Mode enabled for Flutter plugin symlinks; do not bypass TLS checks
+  when installing toolchain components.
 - **No local persistence:** Drive outages prevent saved-data access and writes.
   The UI must communicate this honestly and protect unsaved edits within the
   active interaction only.

@@ -19,7 +19,8 @@ conventions, and calculation rules are defined in
 ### Technology
 
 - Python 3.12 or newer
-- Flet, using `flet[all]`
+- Flet; keep the Android runtime on the core package and use the CLI/web
+  integrations as development tools
 - Android App Bundle built with `flet build aab`
 
 ### Storage and synchronization
@@ -125,9 +126,12 @@ depend on the developer account and release track.
   [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
   and applicable legal obligations.
 - Review Google's account/data deletion requirements against the final sign-in
-  and account model. The current app authenticates with Google and has no
-  separate RotzerCalendar account or in-app data-deletion workflow; this must
-  be resolved before release rather than described as already supported.
+  and account model. The app does not create a separate RotzerCalendar
+  account. Settings provide a confirmed workflow to delete the app's cycle,
+  preference, and export files from its Google Drive folder; this does not
+  delete the user's Google account or revoke OAuth access. Verify the behavior
+  on Android and confirm whether additional Play account-deletion actions
+  apply to the final account model before release.
 - A draft is maintained in [PRIVACY_POLICY.md](PRIVACY_POLICY.md). It is not
   suitable for publication until the administrator identity, Android/Flet and
   SDK behavior, deletion/access handling, legal details, and Play Console

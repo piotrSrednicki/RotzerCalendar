@@ -80,12 +80,17 @@ until the user saves preferences.
 ## Android builds
 
 The `make build-apk` and `make build-aab` targets delegate to Flet. They require
-a valid Flutter SDK and Android build toolchain. An APK build has not yet been
-validated. In the current environment Flet detected a missing/invalid Flutter
-SDK and then its automatic JDK download failed TLS certificate verification
-(`CERTIFICATE_VERIFY_FAILED`). Do not disable certificate checks; configure a
-valid trusted certificate chain or install the required JDK/Flutter SDK through
-the normal trusted system setup before retrying.
+a valid Flutter SDK and Android build toolchain. The current build packages the
+Python application and resolves Flutter dependencies, but stops before
+producing an APK because the installed Android SDK is API 34 (Flutter requires
+API 36 and BuildTools 28.0.3) and Windows Developer Mode is disabled. Install
+the required SDK components with Android SDK Manager, enable Developer Mode in
+Windows Settings for plugin symlink support, and rerun the build. Do not disable
+TLS certificate checks.
+
+The Flet CLI and web transport are development dependencies. The Android
+package uses the core Flet runtime so desktop-only CLI dependencies are not
+installed into the Android Python environment.
 
 ## Dependency management
 

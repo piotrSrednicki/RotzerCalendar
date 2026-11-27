@@ -20,7 +20,7 @@ from rotzercalendar.models.cycle import (
     TemperatureSite,
 )
 from rotzercalendar.models.preferences import UserPreferences
-from rotzercalendar.services.drive_storage import GoogleDriveStorage
+from rotzercalendar.services.drive_storage import DriveStorageError, GoogleDriveStorage
 from rotzercalendar.ui.app import RotzerCalendarApp
 
 
@@ -55,6 +55,11 @@ class FakePage:
 
     def pop_dialog(self) -> None:
         self.dialog = None
+
+    def run_task(self, handler: Callable[..., object], *args: object) -> None:
+        result = handler(*args)
+        if asyncio.iscoroutine(result):
+            asyncio.run(result)
 
     async def login(
         self,
@@ -516,6 +521,116 @@ def test_drive_settings_report_folder_and_actual_last_successful_access() -> Non
     assert "Google Drive połączony w tej sesji" in account_text
     assert expected_access in account_text
     assert "/Karta_Rotzera_NPR/" in account_text
+
+
+def test_drive_data_deletion_requires_confirmation_and_can_be_cancelled() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.storage = cast(GoogleDriveStorage, object())
+
+    app._confirm_delete_drive_data(cast(Event[ft.OutlinedButton], None))
+
+    dialog = page.dialog
+    assert dialog is not None
+    assert isinstance(dialog.content, ft.Text)
+    assert "trwale usunięte" in dialog.content.value
+    assert "nie usuwa konta Google" in dialog.content.value
+    cancel = next(
+        action
+        for action in dialog.actions
+        if isinstance(action, ft.TextButton) and action.content == "Anuluj"
+    )
+    assert cancel.on_click is not None
+    cast(Callable[[Event[ft.TextButton]], None], cancel.on_click)(
+        cast(Event[ft.TextButton], None)
+    )
+
+    assert not dialog.open
+    assert app.storage is not None
+
+
+def test_confirmed_drive_data_deletion_clears_in_memory_user_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MemoryStorage:
+        deleted = False
+
+        def delete_app_data(self) -> int:
+            self.deleted = True
+            return 3
+
+    async def skip_token_refresh() -> None:
+        return
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    storage = MemoryStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+    app.cycles = [Cycle("1", date(2026, 1, 1))]
+    app.active_cycle_id = "1"
+    app.preferences = UserPreferences(
+        default_measurement_time=time(7, 15),
+        default_temperature_site=TemperatureSite.RECTUM,
+    )
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+
+    app._confirm_delete_drive_data(cast(Event[ft.OutlinedButton], None))
+    confirmation = page.dialog
+    assert confirmation is not None
+    delete_button = next(
+        action for action in confirmation.actions if isinstance(action, ft.FilledButton)
+    )
+    assert delete_button.on_click is not None
+    cast(Callable[[Event[ft.Button]], None], delete_button.on_click)(
+        cast(Event[ft.Button], None)
+    )
+
+    assert storage.deleted
+    assert app.storage is storage
+    assert app.cycles == []
+    assert app.active_cycle_id is None
+    assert app.preferences == UserPreferences()
+    assert app.last_drive_access is not None
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "Dane aplikacji zostały usunięte" in page.dialog.content.value
+    assert "Konto Google pozostaje połączone" in page.dialog.content.value
+
+
+def test_drive_data_deletion_failure_reloads_data_and_reports_partial_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MemoryStorage:
+        def delete_app_data(self) -> int:
+            raise DriveStorageError("Some files may already have been deleted; retry.")
+
+        def list_cycles(self) -> list[Cycle]:
+            return [Cycle("1", date(2026, 1, 1))]
+
+        def load_preferences(self) -> UserPreferences:
+            return UserPreferences()
+
+    async def skip_token_refresh() -> None:
+        return
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    storage = MemoryStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+    app.cycles = [Cycle("old", date(2025, 1, 1))]
+    dialog = ft.AlertDialog(open=True)
+    page.show_dialog(dialog)
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+
+    asyncio.run(app._delete_drive_data(dialog))
+
+    assert app.storage is storage
+    assert app.cycles == [Cycle("1", date(2026, 1, 1))]
+    assert app.last_drive_access is not None
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "Nie udało się dokończyć usuwania" in page.dialog.content.value
+    assert "Some files may already have been deleted" in page.dialog.content.value
 
 
 def test_android_sign_in_uses_native_authorization_bridge(

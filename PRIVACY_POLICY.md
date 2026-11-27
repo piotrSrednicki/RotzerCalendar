@@ -72,13 +72,19 @@ Google; po cofnięciu dostępu aplikacja nie będzie mogła odczytywać ani zapi
 tych plików.
 
 Aktualna aplikacja loguje użytkownika przez Google i nie tworzy osobnego konta
-RotzerCalendar. Nie udostępnia też funkcji usuwania danych z poziomu aplikacji.
-Użytkownik może ręcznie usunąć folder aplikacji i pliki z Dysku Google. Przed
-wydaniem należy sprawdzić, czy finalny sposób logowania i model konta podlegają
-wymaganiom Google Play dotyczącym usuwania kont; jeśli tak, zapewnić wymagane
-usuwanie konta i powiązanych danych w aplikacji oraz poza nią. Niezależnie od
-tego należy ustalić sposób obsługi próśb o usunięcie danych oraz potwierdzenie
-zakresu usunięcia.
+RotzerCalendar. W ustawieniach można zażądać trwałego usunięcia plików
+aplikacji: zapisanych cykli, ustawień i eksportów utworzonych przez
+RotzerCalendar w jego folderze na Dysku Google. Aplikacja zachowuje inne pliki
+o nierozpoznanych nazwach. Usunięcie danych nie usuwa konta Google ani nie cofa
+zgody OAuth; użytkownik może cofnąć dostęp osobno w ustawieniach konta Google.
+Operacja może nie zakończyć się w całości przy błędzie sieci lub uprawnień;
+aplikacja informuje wtedy, że część plików mogła już zostać usunięta.
+
+Przed wydaniem należy sprawdzić, czy finalny sposób logowania i model konta
+podlegają wymaganiom Google Play dotyczącym usuwania kont; ta funkcja usuwa
+dane aplikacji, ale nie jest usunięciem konta. Należy też zweryfikować
+zachowanie usuwania na docelowym Androidzie i ustalić sposób obsługi próśb o
+usunięcie danych oraz potwierdzenie zakresu usunięcia.
 
 ## 6. Bezpieczeństwo
 

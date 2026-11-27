@@ -122,7 +122,7 @@ length is not yet known. Keep incomplete cycles visible in the comparison.
 
 Use grouped cards in this order:
 
-1. **Dane i konto:** Google Drive connection state, app folder, and most recent successful Drive read/write in the current app session, plus a connect/reconnect action. Do not imply that the timestamp is persisted or that it guarantees a current network connection.
+1. **Dane i konto:** Google Drive connection state, app folder, and most recent successful Drive read/write in the current app session, plus a connect/reconnect action. Provide a destructive **Usuń moje dane aplikacji z Dysku** action with explicit confirmation describing which app-owned files will be deleted and clarifying that it does not delete the Google account or revoke OAuth access. Do not imply that the access timestamp is persisted or guarantees a current network connection.
 2. **Pomiary:** Default measurement time and measurement site, saved to the
    user's Google Drive and prefilled for new observations.
 3. **Przypomnienia:** Daily reminder status and time. Until Android notification

@@ -923,6 +923,13 @@ class RotzerCalendarApp:
                                 icon=ft.Icons.LOGOUT,
                                 on_click=self._on_sign_out,
                             ),
+                            ft.OutlinedButton(
+                                "Usuń moje dane aplikacji z Dysku",
+                                icon=ft.Icons.DELETE_OUTLINE,
+                                on_click=self._confirm_delete_drive_data,
+                                disabled=self.storage is None or self.loading,
+                                style=ft.ButtonStyle(color=_TERRACOTTA),
+                            ),
                         ]
                     )
                 ),
@@ -1071,6 +1078,81 @@ class RotzerCalendarApp:
 
     def _mark_drive_access(self) -> None:
         self.last_drive_access = datetime.now().astimezone()
+
+    def _confirm_delete_drive_data(self, _: Event[ft.OutlinedButton]) -> None:
+        dialog: ft.AlertDialog
+
+        def cancel(_: Event[ft.TextButton]) -> None:
+            self._close_dialog(dialog)
+
+        def confirm(_: Event[ft.Button]) -> None:
+            self.page.run_task(self._delete_drive_data, dialog)
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Trwale usunąć dane aplikacji?"),
+            content=ft.Text(
+                "Z Dysku Google zostaną trwale usunięte pliki cykli, ustawienia "
+                "i eksporty RotzerCalendar z folderu aplikacji. Inne pliki w tym "
+                "folderze pozostaną. Ta operacja nie usuwa konta Google ani nie "
+                "cofa zgody OAuth. Nie można jej cofnąć."
+            ),
+            actions=[
+                ft.TextButton("Anuluj", on_click=cancel),
+                ft.FilledButton(
+                    "Usuń dane aplikacji",
+                    icon=ft.Icons.DELETE_FOREVER,
+                    on_click=confirm,
+                    style=ft.ButtonStyle(bgcolor=_TERRACOTTA, color=_CARD),
+                ),
+            ],
+        )
+        self.page.show_dialog(dialog)
+
+    async def _delete_drive_data(self, dialog: ft.AlertDialog) -> None:
+        if self.storage is None:
+            self._close_dialog(dialog)
+            self._show_message("Połącz się z Google Drive, aby usunąć dane aplikacji.")
+            return
+        storage = self.storage
+        self.loading = True
+        self._render()
+        try:
+            await self._refresh_access_token()
+            await asyncio.to_thread(storage.delete_app_data)
+            self.cycles = []
+            self.preferences = UserPreferences()
+            self.active_cycle_id = None
+            self._mark_drive_access()
+            self.loading = False
+            self._close_dialog(dialog)
+            self._render()
+            self._show_message(
+                "Dane aplikacji zostały usunięte z Dysku Google. Konto Google "
+                "pozostaje połączone; uprawnienia możesz cofnąć w ustawieniach "
+                "konta Google."
+            )
+        except (DriveStorageError, AndroidAuthorizationError) as error:
+            self.loading = False
+            logger.warning("Drive app data deletion failed: {}", error)
+            try:
+                await self._refresh_access_token()
+                self.cycles = await asyncio.to_thread(storage.list_cycles)
+                self.preferences = await asyncio.to_thread(storage.load_preferences)
+                self._mark_drive_access()
+            except (DriveStorageError, AndroidAuthorizationError) as refresh_error:
+                logger.warning(
+                    "Could not reload app data after deletion failure: {}",
+                    refresh_error,
+                )
+                self.storage = None
+                self.cycles = []
+                self.preferences = UserPreferences()
+                self.active_cycle_id = None
+                self.last_drive_access = None
+            self._close_dialog(dialog)
+            self._render()
+            self._show_message(f"Nie udało się dokończyć usuwania danych. {error}")
 
     def _show_observation_form(
         self,

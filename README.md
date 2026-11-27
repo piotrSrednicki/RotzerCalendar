@@ -5,7 +5,10 @@ implementation includes Google Drive JSON storage, daily observation entry and
 historical editing, Drive-backed measurement defaults, cycle charts, cycle
 comparison, and PNG/PDF exports saved to Drive. Google Drive is the only
 persistent data store; the app does not use a local database or offline write
-queue. Android reminders are not yet available.
+queue. Settings include a confirmed option to delete app-managed cycle,
+preference, and export files from the app's Drive folder; this does not delete
+the user's Google account or revoke Google authorization. Android reminders are
+not yet available.
 
 The app does not yet calculate or provide Rötzer-method fertility
 classifications. Those calculations are gated on review of authoritative
