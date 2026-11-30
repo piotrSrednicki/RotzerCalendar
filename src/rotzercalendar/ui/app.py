@@ -1432,12 +1432,9 @@ class RotzerCalendarApp:
                 notes=form.notes.strip(),
             )
             previous_cycle: Cycle | None = None
-            creating_cycle = new_cycle or cycle is None
-            if creating_cycle:
+            if new_cycle or cycle is None:
                 selected_cycle, previous_cycle = start_cycle(self.cycles, observation)
             else:
-                if cycle is None:
-                    raise ValueError("Select a cycle before adding an observation.")
                 selected_cycle = upsert_observation(
                     cycle,
                     observation,

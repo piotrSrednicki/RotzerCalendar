@@ -6,8 +6,18 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from rotzercalendar.models.cycle import Cycle, DailyObservation, TemperatureSite
-from rotzercalendar.services.chart_export import CycleChartExporter
+from rotzercalendar.models.cycle import (
+    Cycle,
+    DailyObservation,
+    TemperatureDisturbance,
+    TemperatureSite,
+)
+from rotzercalendar.services.chart_export import (
+    ChartExportError,
+    CycleChartExporter,
+    _default_font_path,
+    _temperature_value_bounds,
+)
 
 
 def test_chart_exporter_returns_png_with_cycle_content() -> None:
@@ -96,3 +106,98 @@ def test_peak_aligned_comparison_handles_unmarked_cycle() -> None:
 
     with Image.open(BytesIO(png)) as image:
         assert image.size == (1200, 840)
+
+
+def test_chart_exporter_draws_multiple_temperatures_and_disturbance_markers() -> None:
+    cycle = Cycle(
+        "1",
+        date(2026, 1, 1),
+        observations=(
+            DailyObservation(
+                observed_on=date(2026, 1, 1),
+                temperature_c=Decimal("35.60"),
+                measured_at=time(6, 30),
+                temperature_site=TemperatureSite.MOUTH,
+                temperature_disturbances=frozenset(),
+                notes="first",
+            ),
+            DailyObservation(
+                observed_on=date(2026, 1, 2),
+                temperature_c=Decimal("39.90"),
+                measured_at=time(6, 30),
+                temperature_site=TemperatureSite.MOUTH,
+                temperature_disturbances=frozenset({TemperatureDisturbance.OTHER}),
+                notes="second",
+            ),
+            DailyObservation(
+                observed_on=date(2026, 1, 3),
+                temperature_c=Decimal("36.80"),
+                measured_at=time(6, 30),
+                temperature_site=TemperatureSite.MOUTH,
+                temperature_disturbances=frozenset(),
+                mucus_sensation=None,
+            ),
+        ),
+    )
+
+    exporter = CycleChartExporter()
+    assert exporter.to_png(cycle).startswith(b"\x89PNG")
+    assert exporter.to_pdf(cycle).startswith(b"%PDF-")
+    assert exporter.to_comparison_png(
+        [cycle, Cycle("2", date(2026, 2, 1))], "cycle_day"
+    ).startswith(b"\x89PNG")
+
+
+def test_chart_exporter_raises_actionable_errors_for_missing_font(
+    tmp_path: Path,
+) -> None:
+    exporter = CycleChartExporter(tmp_path / "missing.ttf")
+    cycle = Cycle("1", date(2026, 1, 1))
+
+    with pytest.raises(ChartExportError, match="chart image"):
+        exporter.to_png(cycle)
+    with pytest.raises(ChartExportError, match="PDF chart"):
+        exporter.to_pdf(cycle)
+    with pytest.raises(ChartExportError, match="PDF charts"):
+        exporter.to_pdf_collection([cycle])
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("to_png_collection", ([],)),
+        ("to_pdf_collection", ([],)),
+        ("to_comparison_png", ([], "cycle_day")),
+        ("to_comparison_png", ([Cycle("1", date(2026, 1, 1))], "cycle_day")),
+        (
+            "to_comparison_png",
+            (
+                [Cycle("1", date(2026, 1, 1)), Cycle("2", date(2026, 2, 1))],
+                "unsupported",
+            ),
+        ),
+    ],
+)
+def test_chart_exporter_rejects_invalid_collection_or_comparison(
+    method: str,
+    args: tuple[object, ...],
+) -> None:
+    exporter = CycleChartExporter()
+
+    with pytest.raises(ChartExportError):
+        getattr(exporter, method)(*args)
+
+
+def test_chart_exporter_locates_no_font_when_all_candidates_are_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(Path, "is_file", lambda _: False)
+
+    assert _default_font_path() == tmp_path / "assets/fonts/SansSerif-Regular.ttf"
+
+
+def test_temperature_bounds_expand_only_when_required() -> None:
+    assert _temperature_value_bounds([]) == (36.0, 37.5)
+    assert _temperature_value_bounds([35.6, 40.0]) == (35.5, 40.0)

@@ -37,3 +37,47 @@ def test_preferences_rejects_seconds_and_timezone() -> None:
 
     with pytest.raises(ValueError, match="HH:MM"):
         UserPreferences(default_measurement_time=time(6, 30, tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error", "message"),
+    [
+        (
+            {"default_measurement_time": "06:30"},
+            TypeError,
+            "default_measurement_time must be a time",
+        ),
+        (
+            {"default_temperature_site": "mouth"},
+            TypeError,
+            "default_temperature_site must be a TemperatureSite",
+        ),
+    ],
+)
+def test_preferences_validate_constructor_types(
+    kwargs: dict[str, object],
+    error: type[Exception],
+    message: str,
+) -> None:
+    with pytest.raises(error, match=message):
+        UserPreferences(**kwargs)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "{",
+        "[]",
+        '{"schema_version":1,"default_measurement_time":6,'
+        '"default_temperature_site":"mouth"}',
+        '{"schema_version":1,"default_measurement_time":"06:30:01",'
+        '"default_temperature_site":"mouth"}',
+        '{"schema_version":1,"default_measurement_time":"06:30+00:00",'
+        '"default_temperature_site":"mouth"}',
+        '{"schema_version":1,"default_measurement_time":"06:30",'
+        '"default_temperature_site":1}',
+    ],
+)
+def test_preferences_reject_malformed_json_fields(content: str) -> None:
+    with pytest.raises(ValueError):
+        UserPreferences.from_json(content)

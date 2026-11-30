@@ -12,6 +12,7 @@ from flet.controls.control_event import Event
 
 import rotzercalendar.ui.app as app_module
 from rotzercalendar.models.cycle import (
+    Bleeding,
     CervixConsistency,
     CervixOpening,
     CervixPosition,
@@ -25,6 +26,11 @@ from rotzercalendar.models.cycle import (
 from rotzercalendar.models.preferences import UserPreferences
 from rotzercalendar.services.drive_storage import DriveStorageError, GoogleDriveStorage
 from rotzercalendar.ui.app import RotzerCalendarApp
+
+_EMPTY_STATE_CONTROL_COUNT = 3
+_HISTORY_EMPTY_CONTROL_COUNT = 4
+_TWO_CYCLES = 2
+_SECOND_TAB = 1
 
 
 class FakePage:
@@ -43,6 +49,8 @@ class FakePage:
         self.platform = ft.PagePlatform.WINDOWS
         self.login_error: RuntimeError | None = None
         self.login_called = False
+        self.logout_called = False
+        self.auth: object | None = None
 
     def add(self, *controls: ft.Control) -> None:
         self.controls.extend(controls)
@@ -59,6 +67,9 @@ class FakePage:
     def pop_dialog(self) -> None:
         self.dialog = None
 
+    def logout(self) -> None:
+        self.logout_called = True
+
     def run_task(self, handler: Callable[..., object], *args: object) -> None:
         result = handler(*args)
         if asyncio.iscoroutine(result):
@@ -74,6 +85,76 @@ class FakePage:
             raise self.login_error
 
 
+class MemoryAppStorage:
+    def __init__(self) -> None:
+        self.cycles: list[Cycle] = []
+        self.saved_cycles: list[Cycle] = []
+        self.saved_preferences: UserPreferences | None = None
+        self.saved_exports: list[tuple[str, str, bytes]] = []
+        self.delete_error: DriveStorageError | None = None
+        self.save_error_at: int | None = None
+        self.delete_app_data_error: DriveStorageError | None = None
+
+    def save_cycle(self, cycle: Cycle) -> None:
+        self.saved_cycles.append(cycle)
+        if self.save_error_at == len(self.saved_cycles):
+            raise DriveStorageError("save failed")
+        self.cycles = [item for item in self.cycles if item.cycle_id != cycle.cycle_id]
+        self.cycles.append(cycle)
+
+    def delete_cycle(self, cycle_id: str) -> None:
+        if self.delete_error is not None:
+            raise self.delete_error
+        self.cycles = [item for item in self.cycles if item.cycle_id != cycle_id]
+
+    def list_cycles(self) -> list[Cycle]:
+        return list(self.cycles)
+
+    def load_preferences(self) -> UserPreferences:
+        return self.saved_preferences or UserPreferences()
+
+    def save_preferences(self, preferences: UserPreferences) -> None:
+        self.saved_preferences = preferences
+
+    def delete_app_data(self) -> None:
+        if self.delete_app_data_error is not None:
+            raise self.delete_app_data_error
+        self.cycles.clear()
+        self.saved_preferences = None
+
+    def save_export(self, filename: str, mime_type: str, content: bytes) -> None:
+        self.saved_exports.append((filename, mime_type, content))
+
+
+def _observation_form(
+    *,
+    observed_on: str = "2026-01-01",
+    temperature: str = "",
+    measured_at: str = "06:30",
+    site: str | None = None,
+    bleeding: str | None = Bleeding.NONE.value,
+) -> app_module.ObservationFormData:
+    return app_module.ObservationFormData(
+        observed_on=observed_on,
+        temperature=temperature,
+        measured_at=measured_at,
+        site=site,
+        bleeding=bleeding,
+        sensation=None,
+        position=None,
+        consistency=None,
+        opening=None,
+        qualities=frozenset(),
+        disturbances=frozenset(),
+        mucus_peak=False,
+        ovulation_pain=False,
+        breast_symptom=False,
+        intercourse=False,
+        lh_test_positive=False,
+        notes="",
+    )
+
+
 def test_app_renders_drive_onboarding_without_oauth_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -82,6 +163,15 @@ def test_app_renders_drive_onboarding_without_oauth_config(
     page = FakePage()
 
     RotzerCalendarApp(cast(ft.Page, page))
+
+    assert len(page.controls) == 1
+    assert isinstance(page.controls[0], ft.Container)
+
+
+def test_ui_main_creates_app_for_page() -> None:
+    page = FakePage()
+
+    app_module.main(cast(ft.Page, page))
 
     assert len(page.controls) == 1
     assert isinstance(page.controls[0], ft.Container)
@@ -647,6 +737,19 @@ def test_drive_data_deletion_requires_confirmation_and_can_be_cancelled() -> Non
     assert app.storage is not None
 
 
+def test_drive_data_deletion_without_storage_reports_connection_requirement() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    dialog = ft.AlertDialog(open=True)
+
+    asyncio.run(app._delete_drive_data(dialog))
+
+    assert not dialog.open
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "Połącz się z Google Drive" in page.dialog.content.value
+
+
 def test_observation_deletion_requires_confirmation_and_updates_saved_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -818,6 +921,39 @@ def test_drive_data_deletion_failure_reloads_data_and_reports_partial_status(
     assert "Some files may already have been deleted" in page.dialog.content.value
 
 
+def test_drive_data_deletion_failure_resets_state_when_reload_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MemoryStorage:
+        def delete_app_data(self) -> int:
+            raise DriveStorageError("delete failed")
+
+        def list_cycles(self) -> list[Cycle]:
+            raise DriveStorageError("reload failed")
+
+    async def skip_token_refresh() -> None:
+        return
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.storage = cast(GoogleDriveStorage, MemoryStorage())
+    app.cycles = [Cycle("1", date(2026, 1, 1))]
+    app.active_cycle_id = "1"
+    app.last_drive_access = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+    dialog = ft.AlertDialog(open=True)
+
+    asyncio.run(app._delete_drive_data(dialog))
+
+    assert app.storage is None
+    assert app.cycles == []
+    assert app.active_cycle_id is None
+    assert app.last_drive_access is None
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "delete failed" in page.dialog.content.value
+
+
 def test_android_sign_in_uses_native_authorization_bridge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -882,3 +1018,777 @@ def test_android_drive_token_refresh_uses_native_authorization(
     asyncio.run(app._refresh_access_token())
 
     assert storage.client.access_token == "refreshed-native-token"
+
+
+def test_empty_cycle_and_comparison_views_render_actionable_states() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+
+    history = app._cycles_view()
+    comparison = app._comparison_view()
+
+    assert isinstance(history, ft.Container)
+    assert isinstance(history.content, ft.Column)
+    assert len(history.content.controls) == _HISTORY_EMPTY_CONTROL_COUNT
+    assert isinstance(comparison, ft.Container)
+    assert isinstance(comparison.content, ft.Column)
+    assert len(comparison.content.controls) == _EMPTY_STATE_CONTROL_COUNT
+    empty = app._empty_state("Empty", "No records")
+    assert isinstance(empty, ft.Container)
+    assert isinstance(empty.content, ft.Column)
+    assert len(empty.content.controls) == _EMPTY_STATE_CONTROL_COUNT
+
+
+def test_cycle_history_without_completed_cycles_shows_pending_statistics() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.cycles = [Cycle("ongoing", date(2026, 1, 1))]
+
+    history = app._cycles_view()
+
+    assert isinstance(history, ft.Container)
+    assert isinstance(history.content, ft.Column)
+    stats = history.content.controls[2]
+    assert isinstance(stats, ft.Text)
+    assert "po zakończeniu pierwszego cyklu" in stats.value
+
+
+def test_comparison_view_recovers_invalid_selection_and_reports_export_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.cycles = [
+        Cycle("1", date(2026, 1, 1)),
+        Cycle("2", date(2026, 2, 1)),
+    ]
+    app.comparison_cycle_ids = ["unknown"]
+    app._comparison_view()
+    assert app.comparison_cycle_ids == ["1", "2", ""]
+
+    def fail_comparison(*_: object) -> bytes:
+        raise app_module.ChartExportError("render unavailable")
+
+    monkeypatch.setattr(app.exporter, "to_comparison_png", fail_comparison)
+    app.comparison_cycle_ids = ["1", "2", ""]
+    comparison = app._comparison_view()
+    assert isinstance(comparison, ft.Container)
+    assert isinstance(comparison.content, ft.Column)
+    assert any(
+        isinstance(control, ft.Text) and control.value == "render unavailable"
+        for control in comparison.content.controls
+    )
+
+    app.comparison_cycle_ids = ["1", "1"]
+    comparison = app._comparison_view()
+    assert isinstance(comparison, ft.Container)
+    assert isinstance(comparison.content, ft.Column)
+    assert any(
+        isinstance(control, ft.Text) and "co najmniej dwa różne cykle" in control.value
+        for control in comparison.content.controls
+    )
+
+
+def test_comparison_controls_normalize_missing_values() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+
+    app._set_comparison_cycle(1, "2")
+    app._set_comparison_alignment(None)
+
+    assert app.comparison_cycle_ids == ["", "2", ""]
+    assert app.comparison_alignment == "cycle_day"
+    assert page.controls
+
+
+def test_empty_sample_chart_shows_fallback_when_sample_file_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+
+    def fail_sample() -> Cycle:
+        raise OSError("sample file missing")
+
+    monkeypatch.setattr(app_module, "_illustrative_chart_cycle", fail_sample)
+    chart = app._chart_view()
+
+    assert isinstance(chart, ft.Container)
+    assert isinstance(chart.content, ft.Column)
+    card = chart.content.controls[2]
+    assert isinstance(card, ft.Card)
+    assert isinstance(card.content, ft.Container)
+    card_content = card.content.content
+    assert isinstance(card_content, ft.Column)
+    assert isinstance(card_content.controls[1], ft.Text)
+    assert "assets/cycle_1.json" in card_content.controls[1].value
+
+
+def test_chart_image_falls_back_when_chart_export_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle("1", date(2026, 1, 1))
+
+    def fail_export(_: Cycle) -> bytes:
+        raise app_module.ChartExportError("chart broken")
+
+    monkeypatch.setattr(app.exporter, "to_png", fail_export)
+
+    chart = app._chart_image(cycle)
+
+    assert isinstance(chart, ft.Text)
+    assert "Wykres jest niedostępny" in chart.value
+
+
+def test_observation_tiles_summarize_mucus_and_disturbed_measurements() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle(
+        "1",
+        date(2026, 1, 1),
+        observations=(
+            DailyObservation(
+                observed_on=date(2026, 1, 1),
+                temperature_c=Decimal("36.55"),
+                measured_at=time(6, 30),
+                temperature_site=TemperatureSite.MOUTH,
+                temperature_disturbances=frozenset({TemperatureDisturbance.OTHER}),
+                mucus_sensation=MucusSensation.MOIST,
+            ),
+        ),
+    )
+
+    tile = app._observation_tiles(cycle)[0]
+    assert isinstance(tile, ft.Card)
+    card_content = tile.content
+    assert isinstance(card_content, ft.Container)
+    list_tile = card_content.content
+    assert isinstance(list_tile, ft.ListTile)
+    assert list_tile.subtitle is not None
+    assert isinstance(list_tile.subtitle, ft.Text)
+    assert "Wilgotno" in list_tile.subtitle.value
+    assert "pomiar zaburzony" in list_tile.subtitle.value
+
+
+def test_observation_form_save_button_builds_form_data() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    captured: list[tuple[object, ...]] = []
+    app._save_observation = lambda *args: captured.append(args)  # type: ignore[method-assign]
+    cycle = Cycle("1", date(2026, 1, 1))
+    app._show_observation_form(cycle=cycle, selected_date=date(2026, 1, 2))
+    assert page.dialog is not None
+    save_button = next(
+        action for action in page.dialog.actions if isinstance(action, ft.FilledButton)
+    )
+    assert save_button.on_click is not None
+    cast(Callable[..., object], save_button.on_click)(None)
+
+    assert len(captured) == 1
+    assert captured[0][0] == cycle
+    assert isinstance(captured[0][3], app_module.ObservationFormData)
+    assert captured[0][3].observed_on == "2026-01-02"
+
+
+def test_save_observation_creates_cycle_with_all_form_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    storage = MemoryAppStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+    form = app_module.ObservationFormData(
+        observed_on="2026-01-01",
+        temperature="36,55",
+        measured_at="06:45",
+        site=TemperatureSite.RECTUM.value,
+        bleeding=Bleeding.MODERATE.value,
+        sensation=MucusSensation.MOIST.value,
+        position=CervixPosition.HIGH.value,
+        consistency=CervixConsistency.SOFT.value,
+        opening=CervixOpening.OPEN.value,
+        qualities=frozenset({MucusQuality.STRETCHY}),
+        disturbances=frozenset({TemperatureDisturbance.OTHER}),
+        mucus_peak=True,
+        ovulation_pain=True,
+        breast_symptom=True,
+        intercourse=True,
+        lh_test_positive=True,
+        notes="  note  ",
+    )
+    dialog = ft.AlertDialog(open=True)
+
+    asyncio.run(app._save_observation(None, True, None, form, dialog))
+
+    saved = storage.saved_cycles[0]
+    observation = saved.observations[0]
+    assert saved.cycle_id == "1"
+    assert observation.temperature_c == Decimal("36.55")
+    assert observation.measured_at == time(6, 45)
+    assert observation.temperature_site is TemperatureSite.RECTUM
+    assert observation.bleeding is Bleeding.MODERATE
+    assert observation.mucus_sensation is MucusSensation.MOIST
+    assert observation.mucus_qualities == frozenset({MucusQuality.STRETCHY})
+    assert observation.temperature_disturbances == frozenset(
+        {TemperatureDisturbance.OTHER}
+    )
+    assert observation.mucus_peak
+    assert observation.ovulation_pain
+    assert observation.breast_symptom
+    assert observation.intercourse
+    assert observation.lh_test_positive
+    assert observation.notes == "note"
+    assert app.cycles == [saved]
+    assert app.active_cycle_id == saved.cycle_id
+    assert not dialog.open
+
+
+def test_save_observation_updates_existing_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    storage = MemoryAppStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+    existing = Cycle(
+        "1",
+        date(2026, 1, 1),
+        observations=(DailyObservation(date(2026, 1, 1), notes="old"),),
+    )
+    app.cycles = [existing]
+    form = _observation_form(temperature="36.50", site=TemperatureSite.MOUTH.value)
+
+    asyncio.run(
+        app._save_observation(
+            existing, False, existing.observations[0], form, ft.AlertDialog(open=True)
+        )
+    )
+
+    assert storage.saved_cycles[0].cycle_id == "1"
+    assert storage.saved_cycles[0].observations[0].temperature_c == Decimal("36.50")
+    assert app.cycles == storage.saved_cycles
+
+
+def test_save_observation_keeps_new_cycle_when_closing_previous_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    previous_cycle = Cycle("1", date(2026, 1, 1))
+    app.cycles = [previous_cycle]
+    storage = MemoryAppStorage()
+    storage.save_error_at = 2
+    app.storage = cast(GoogleDriveStorage, storage)
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+
+    asyncio.run(
+        app._save_observation(
+            None,
+            True,
+            None,
+            _observation_form(
+                observed_on="2026-02-01",
+                bleeding=Bleeding.MODERATE.value,
+            ),
+            ft.AlertDialog(open=True),
+        )
+    )
+
+    assert storage.saved_cycles[0].cycle_id == "2"
+    assert storage.saved_cycles[1].end_date == date(2026, 1, 31)
+    assert app.cycles[-1] == storage.saved_cycles[0]
+    assert app.cycles[0] == previous_cycle
+    assert app.active_cycle_id == "2"
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "nie udało się zamknąć poprzedniego cyklu" in page.dialog.content.value
+
+
+def test_save_observation_successfully_closes_previous_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    previous_cycle = Cycle("1", date(2026, 1, 1))
+    app.cycles = [previous_cycle]
+    storage = MemoryAppStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+
+    asyncio.run(
+        app._save_observation(
+            None,
+            True,
+            None,
+            _observation_form(
+                observed_on="2026-02-01",
+                bleeding=Bleeding.MODERATE.value,
+            ),
+            ft.AlertDialog(open=True),
+        )
+    )
+
+    assert {cycle.cycle_id for cycle in app.cycles} == {"1", "2"}
+    assert next(cycle for cycle in app.cycles if cycle.cycle_id == "1").end_date == (
+        date(2026, 1, 31)
+    )
+    assert app.active_cycle_id == "2"
+    assert len(storage.saved_cycles) == _TWO_CYCLES
+
+
+@pytest.mark.parametrize(
+    ("form", "new_cycle", "message"),
+    [
+        (_observation_form(observed_on="invalid"), False, "Invalid isoformat"),
+        (_observation_form(temperature="not-a-number"), False, "ConversionSyntax"),
+        (
+            _observation_form(bleeding=Bleeding.NONE.value),
+            True,
+            "zapisz obserwację z krwawieniem",
+        ),
+    ],
+)
+def test_save_observation_reports_invalid_form_values(
+    form: app_module.ObservationFormData,
+    new_cycle: bool,
+    message: str,
+) -> None:
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+
+    asyncio.run(app._save_observation(None, new_cycle, None, form, ft.AlertDialog()))
+
+    assert app.page.dialog is not None
+    assert isinstance(app.page.dialog.content, ft.Text)
+    assert message in app.page.dialog.content.value
+
+
+def test_save_observation_reports_drive_errors_and_prior_cycle_save_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+    form = _observation_form(bleeding=Bleeding.LIGHT.value)
+    dialog = ft.AlertDialog(open=True)
+    asyncio.run(app._save_observation(None, True, None, form, dialog))
+    assert app.page.dialog is not None
+    assert isinstance(app.page.dialog.content, ft.Text)
+    assert "Google Drive is not connected" in app.page.dialog.content.value
+
+    storage = MemoryAppStorage()
+    storage.save_error_at = 2
+    app.storage = cast(GoogleDriveStorage, storage)
+    previous = Cycle(
+        "old",
+        date(2025, 12, 1),
+        observations=(DailyObservation(date(2025, 12, 31)),),
+    )
+    app.cycles = [previous]
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+    dialog = ft.AlertDialog(open=True)
+    asyncio.run(
+        app._save_observation(
+            None,
+            True,
+            None,
+            _observation_form(observed_on="2026-01-01", bleeding=Bleeding.LIGHT.value),
+            dialog,
+        )
+    )
+    assert not dialog.open
+    assert app.active_cycle_id == "1"
+    assert len(app.cycles) == _TWO_CYCLES
+    assert app.page.dialog is not None
+    assert isinstance(app.page.dialog.content, ft.Text)
+    assert "nie udało się zamknąć poprzedniego cyklu" in app.page.dialog.content.value
+
+
+def test_google_login_handles_oauth_event_errors_and_missing_authorization() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.loading = True
+    asyncio.run(
+        app._on_login(cast(ft.Event[ft.Page], SimpleNamespace(error="oauth failed")))
+    )
+    assert app.loading is False
+    assert page.dialog is not None
+
+    page.dialog = None
+    app.loading = True
+    asyncio.run(app._on_login(cast(ft.Event[ft.Page], SimpleNamespace(error=None))))
+    assert app.loading is False
+    assert page.dialog is not None
+
+
+def test_google_login_reports_drive_initialization_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeAuthorization:
+        async def get_token(self) -> object:
+            return SimpleNamespace(access_token="valid-token")
+
+    page = FakePage()
+    page.auth = FakeAuthorization()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    monkeypatch.setattr(
+        app,
+        "_initialize_drive_storage",
+        lambda _: (_ for _ in ()).throw(DriveStorageError("drive failed")),
+    )
+
+    asyncio.run(app._on_login(cast(ft.Event[ft.Page], SimpleNamespace(error=None))))
+
+    assert app.storage is None
+    assert app.loading is False
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "drive failed" in page.dialog.content.value
+
+
+def test_save_preferences_reports_unavailable_inputs_and_invalid_values() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    asyncio.run(app._save_preferences(cast(Event[ft.Button], None)))
+    assert page.dialog is not None
+
+    app.storage = cast(GoogleDriveStorage, MemoryAppStorage())
+    asyncio.run(app._save_preferences(cast(Event[ft.Button], None)))
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "Nie można odczytać" in page.dialog.content.value
+
+    app._settings_view()
+    assert app.preference_time_input is not None
+    assert app.preference_site_dropdown is not None
+    app.preference_time_input.value = "bad"
+    app.preference_site_dropdown.value = TemperatureSite.MOUTH.value
+    asyncio.run(app._save_preferences(cast(Event[ft.Button], None)))
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "Sprawdź godzinę" in page.dialog.content.value
+
+    app.preference_time_input.value = "06:30"
+    app.preference_site_dropdown.value = None
+    asyncio.run(app._save_preferences(cast(Event[ft.Button], None)))
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "Wybierz domyślne miejsce" in page.dialog.content.value
+
+
+def test_save_preferences_reports_drive_write_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FailingPreferencesStorage(MemoryAppStorage):
+        def save_preferences(self, _: UserPreferences) -> None:
+            raise DriveStorageError("write failed")
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.storage = cast(GoogleDriveStorage, FailingPreferencesStorage())
+    app._settings_view()
+    assert app.preference_time_input is not None
+    assert app.preference_site_dropdown is not None
+    app.preference_time_input.value = "06:30"
+    app.preference_site_dropdown.value = TemperatureSite.MOUTH.value
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+
+    asyncio.run(app._save_preferences(cast(Event[ft.Button], None)))
+
+    assert app.loading is False
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "write failed" in page.dialog.content.value
+
+
+def test_sign_in_requires_disclaimer_and_reports_android_authorization_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    asyncio.run(app._on_sign_in(cast(Event[ft.Button], None)))
+    assert page.dialog is not None
+
+    async def fail_authorization() -> str:
+        raise app_module.AndroidAuthorizationError("native failed")
+
+    monkeypatch.setattr(app_module, "authorize_drive_access", fail_authorization)
+    page.platform = ft.PagePlatform.ANDROID
+    app.disclaimer_accepted = True
+    asyncio.run(app._on_sign_in(cast(Event[ft.Button], None)))
+    assert app.loading is False
+    assert app.storage is None
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "native failed" in page.dialog.content.value
+
+
+def test_disclaimer_sign_out_and_token_refresh_lifecycle() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    event = SimpleNamespace(control=SimpleNamespace(value=True))
+    app._on_disclaimer_change(cast(Event[ft.Checkbox], event))
+    assert app.disclaimer_accepted
+
+    app.storage = cast(GoogleDriveStorage, MemoryAppStorage())
+    asyncio.run(app._on_sign_out(cast(Event[ft.OutlinedButton], None)))
+    assert page.logout_called
+    assert app.storage is None
+
+    android_page = FakePage()
+    android_page.platform = ft.PagePlatform.ANDROID
+    android_app = RotzerCalendarApp(cast(ft.Page, android_page))
+    asyncio.run(android_app._on_sign_out(cast(Event[ft.OutlinedButton], None)))
+    assert not android_page.logout_called
+
+    with pytest.raises(DriveStorageError, match="not connected"):
+        asyncio.run(app._refresh_access_token())
+
+    class Token:
+        access_token = "desktop-token"
+
+    class Authorization:
+        async def get_token(self) -> Token:
+            return Token()
+
+    class Client:
+        access_token = ""
+
+        def set_access_token(self, value: str) -> None:
+            self.access_token = value
+
+    class Storage:
+        client = Client()
+
+    page.auth = Authorization()
+    app.storage = cast(GoogleDriveStorage, Storage())
+    asyncio.run(app._refresh_access_token())
+    assert app.storage.client.access_token == "desktop-token"
+
+    page.auth = None
+    with pytest.raises(DriveStorageError, match="not connected"):
+        asyncio.run(app._refresh_access_token())
+
+
+def test_navigation_and_cycle_selection_update_selected_tab() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app._on_tab_change(
+        cast(
+            Event[ft.NavigationBar],
+            SimpleNamespace(control=SimpleNamespace(selected_index=_SECOND_TAB)),
+        )
+    )
+    assert app.selected_tab == _SECOND_TAB
+    app._select_cycle("selected")
+    assert app.active_cycle_id == "selected"
+    assert app.selected_tab == 0
+
+
+def test_observation_and_cycle_deletion_report_missing_storage() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle("1", date(2026, 1, 1))
+    dialog = ft.AlertDialog(open=True)
+    observation = DailyObservation(date(2026, 1, 1))
+    asyncio.run(app._delete_observation(cycle, observation, dialog))
+    assert not dialog.open
+    assert page.dialog is not None
+
+    dialog = ft.AlertDialog(open=True)
+    asyncio.run(app._delete_cycle(cycle, dialog))
+    assert not dialog.open
+    assert page.dialog is not None
+
+
+def test_observation_deletion_failure_reloads_cycles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    observation = DailyObservation(date(2026, 1, 1))
+    cycle = Cycle("1", date(2026, 1, 1), observations=(observation,))
+    storage = MemoryAppStorage()
+    storage.cycles = [cycle]
+    storage.save_error_at = 1
+    app.storage = cast(GoogleDriveStorage, storage)
+    app.cycles = [cycle]
+    app.active_cycle_id = cycle.cycle_id
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+
+    asyncio.run(app._delete_observation(cycle, observation, ft.AlertDialog(open=True)))
+
+    assert app.storage is storage
+    assert app.cycles == [cycle]
+    assert app.active_cycle_id == cycle.cycle_id
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "Nie udało się usunąć wpisu" in page.dialog.content.value
+
+
+def test_cycle_deletion_without_remaining_cycles_clears_active_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MemoryStorage:
+        def delete_cycle(self, _: str) -> None:
+            return
+
+    async def skip_token_refresh() -> None:
+        return
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle("1", date(2026, 1, 1))
+    app.cycles = [cycle]
+    app.active_cycle_id = cycle.cycle_id
+    app.storage = cast(GoogleDriveStorage, MemoryStorage())
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+
+    asyncio.run(app._delete_cycle(cycle, ft.AlertDialog(open=True)))
+
+    assert app.cycles == []
+    assert app.active_cycle_id is None
+
+
+def test_cycle_deletion_failure_reloads_data_then_resets_if_reload_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle("1", date(2026, 1, 1))
+    storage = MemoryAppStorage()
+    storage.cycles = [cycle]
+    storage.delete_error = DriveStorageError("delete failed")
+    app.storage = cast(GoogleDriveStorage, storage)
+    app.cycles = [cycle]
+    app.active_cycle_id = cycle.cycle_id
+
+    async def token_refresh() -> None:
+        if storage.delete_error is not None:
+            raise DriveStorageError("refresh failed")
+
+    monkeypatch.setattr(app, "_refresh_access_token", token_refresh)
+    asyncio.run(app._delete_cycle(cycle, ft.AlertDialog(open=True)))
+
+    assert app.storage is None
+    assert app.cycles == []
+    assert app.active_cycle_id is None
+    assert app.last_drive_access is None
+    assert page.dialog is not None
+
+
+def test_cycle_reload_selects_no_active_cycle_when_storage_is_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def skip_token_refresh() -> None:
+        return
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.cycles = [Cycle("1", date(2026, 1, 1))]
+    app.active_cycle_id = "1"
+    app.storage = cast(GoogleDriveStorage, MemoryAppStorage())
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+
+    asyncio.run(app._reload_cycles_after_delete_failure(app.storage))
+
+    assert app.cycles == []
+    assert app.active_cycle_id is None
+    assert app.last_drive_access is not None
+
+
+def test_cycle_export_validates_selection_and_exports_pdf_png_and_all(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    asyncio.run(app._on_export(cast(Event[ft.Button], None)))
+    assert page.dialog is not None
+
+    storage = MemoryAppStorage()
+    first = Cycle("1", date(2026, 1, 1))
+    second = Cycle("2", date(2026, 2, 1))
+    app.storage = cast(GoogleDriveStorage, storage)
+    app.cycles = [first, second]
+    app.export_cycle_id = "missing"
+    asyncio.run(app._on_export(cast(Event[ft.Button], None)))
+    assert page.dialog is not None
+
+    class Exporter:
+        def to_pdf(self, _: Cycle) -> bytes:
+            return b"pdf"
+
+        def to_png(self, _: Cycle) -> bytes:
+            return b"png"
+
+        def to_pdf_collection(self, _: list[Cycle]) -> bytes:
+            return b"all pdf"
+
+        def to_png_collection(self, _: list[Cycle]) -> bytes:
+            return b"all png"
+
+    async def skip_token_refresh() -> None:
+        return
+
+    app.exporter = cast(app_module.CycleChartExporter, Exporter())
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+    app.export_cycle_id = "1"
+    asyncio.run(app._on_export(cast(Event[ft.Button], None)))
+    app.export_format = "png"
+    asyncio.run(app._on_export(cast(Event[ft.Button], None)))
+    app.export_scope = "all"
+    app.export_format = "pdf"
+    asyncio.run(app._on_export(cast(Event[ft.Button], None)))
+    app.export_format = "png"
+    asyncio.run(app._on_export(cast(Event[ft.Button], None)))
+
+    assert [item[0] for item in storage.saved_exports] == [
+        "cykl_1.pdf",
+        "cykl_1.png",
+        "wszystkie_cykle.pdf",
+        "wszystkie_cykle.png",
+    ]
+    assert storage.saved_exports[-1][1] == "image/png"
+
+
+def test_cycle_export_reports_storage_and_renderer_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FailingStorage(MemoryAppStorage):
+        def save_export(self, *_: object) -> None:
+            raise DriveStorageError("upload failed")
+
+    class FailingExporter:
+        def to_pdf(self, _: Cycle) -> bytes:
+            raise RuntimeError("render failed")
+
+        def to_png(self, _: Cycle) -> bytes:
+            return b"png"
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.storage = cast(GoogleDriveStorage, FailingStorage())
+    app.cycles = [Cycle("1", date(2026, 1, 1))]
+    app.export_cycle_id = "1"
+    app.exporter = cast(app_module.CycleChartExporter, FailingExporter())
+    monkeypatch.setattr(app, "_refresh_access_token", lambda: asyncio.sleep(0))
+
+    asyncio.run(app._on_export(cast(Event[ft.Button], None)))
+
+    assert app.loading is False
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "render failed" in page.dialog.content.value
+
+
+def test_comparison_export_setters_normalize_empty_values() -> None:
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+
+    app._set_export_cycle(None)
+    app._set_export_scope(None)
+    app._set_export_format(None)
+
+    assert app.export_cycle_id == ""
+    assert app.export_scope == "current"
+    assert app.export_format == "pdf"

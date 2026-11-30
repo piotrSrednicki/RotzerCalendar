@@ -72,3 +72,33 @@ def test_start_cycle_rejects_new_start_before_saved_data_ends() -> None:
 
     with pytest.raises(ValueError, match="after the previous cycle"):
         start_cycle([previous], first_day)
+
+
+def test_start_cycle_without_existing_cycles_starts_numbering_at_one() -> None:
+    observation = DailyObservation(
+        date(2026, 1, 1),
+        bleeding=Bleeding.LIGHT,
+    )
+
+    cycle, previous = start_cycle([], observation)
+
+    assert cycle.cycle_id == "1"
+    assert cycle.observations == (observation,)
+    assert previous is None
+
+
+def test_start_cycle_skips_used_numeric_identifier() -> None:
+    existing = [
+        Cycle("1", date(2025, 1, 1), end_date=date(2025, 1, 2)),
+        Cycle("3", date(2025, 2, 1), end_date=date(2025, 2, 2)),
+        Cycle("legacy", date(2025, 3, 1), end_date=date(2025, 3, 2)),
+    ]
+    observation = DailyObservation(
+        date(2026, 1, 1),
+        bleeding=Bleeding.LIGHT,
+    )
+
+    cycle, previous = start_cycle(existing, observation)
+
+    assert cycle.cycle_id == "4"
+    assert previous is None

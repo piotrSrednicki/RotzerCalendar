@@ -321,7 +321,7 @@ class GoogleDriveStorage:
             f"'{folder_id}' in parents and trashed = false",
             "id,name",
         )
-        app_files: list[dict[str, object]] = []
+        app_file_ids: list[str] = []
         for item in children:
             file_id = item.get("id")
             filename = item.get("name")
@@ -330,15 +330,10 @@ class GoogleDriveStorage:
                 and isinstance(filename, str)
                 and _is_app_managed_filename(filename)
             ):
-                app_files.append(item)
+                app_file_ids.append(file_id)
         deleted_count = 0
         try:
-            for item in app_files:
-                file_id = item.get("id")
-                if not isinstance(file_id, str):
-                    raise DriveStorageError(
-                        "Google Drive returned an invalid app data file ID"
-                    )
+            for file_id in app_file_ids:
                 self.client.delete_file(file_id)
                 deleted_count += 1
             remaining_files = self.client.list_files(

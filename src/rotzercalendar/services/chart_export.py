@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfbase.ttfonts import TTFError, TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from rotzercalendar.models.cycle import Cycle
@@ -63,7 +63,7 @@ class CycleChartExporter:
             buffer = BytesIO()
             image.save(buffer, format="PNG")
             return buffer.getvalue()
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, TTFError) as error:
             raise ChartExportError(
                 "The chart image could not be generated. Check that the app font "
                 "is available."
@@ -78,7 +78,7 @@ class CycleChartExporter:
             self._draw_pdf(cycle, canvas)
             canvas.save()
             return buffer.getvalue()
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, TTFError) as error:
             raise ChartExportError(
                 "The PDF chart could not be generated. Check that the app font "
                 "is available."
@@ -112,7 +112,7 @@ class CycleChartExporter:
                 self._draw_pdf(cycle, canvas)
             canvas.save()
             return buffer.getvalue()
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, TTFError) as error:
             raise ChartExportError(
                 "The PDF charts could not be generated. Check that the app font "
                 "is available."

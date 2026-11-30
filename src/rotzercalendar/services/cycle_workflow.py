@@ -53,7 +53,6 @@ def start_cycle(
     else:
         closed_previous = None
 
-    used_ids = {cycle.cycle_id for cycle in cycles}
     next_number = (
         max(
             (int(cycle.cycle_id) for cycle in cycles if cycle.cycle_id.isdigit()),
@@ -61,8 +60,6 @@ def start_cycle(
         )
         + 1
     )
-    while str(next_number) in used_ids:
-        next_number += 1
     new_cycle = Cycle(
         cycle_id=str(next_number),
         start_date=start_date,

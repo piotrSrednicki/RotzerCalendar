@@ -21,3 +21,13 @@ def test_run_loads_local_environment_before_starting_flet(
 
     assert events == ["dotenv", "flet"]
     assert run_options == {"port": 8550, "view": ft.AppView.WEB_BROWSER}
+
+
+def test_main_creates_app_for_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = object()
+    received: list[object] = []
+    monkeypatch.setattr(rotzercalendar, "create_app", received.append)
+
+    rotzercalendar.main(page)  # type: ignore[arg-type]
+
+    assert received == [page]
