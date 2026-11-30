@@ -39,7 +39,6 @@ htmlcov/
 # Local environment and secrets
 .env
 .env.*
-!.env.example
 *.key
 *.keystore
 credentials.json

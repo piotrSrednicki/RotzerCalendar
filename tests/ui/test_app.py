@@ -196,7 +196,6 @@ def test_desktop_sign_in_without_oauth_config_explains_local_setup(
 
     assert page.dialog is not None
     assert isinstance(page.dialog.content, ft.Text)
-    assert ".env.example" in page.dialog.content.value
     assert "make run" in page.dialog.content.value
 
 

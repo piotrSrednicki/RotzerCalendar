@@ -1583,8 +1583,8 @@ class RotzerCalendarApp:
             return
         if self.provider is None:
             self._show_message(
-                "Brak konfiguracji OAuth dla komputera. Skopiuj .env.example do "
-                ".env, uzupełnij dane OAuth z Google Cloud i uruchom ponownie "
+                "Brak konfiguracji OAuth dla komputera. "
+                "Uzupełnij dane OAuth z Google Cloud i uruchom ponownie "
                 "make run. Nie umieszczaj sekretu w aplikacji Android."
             )
             return

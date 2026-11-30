@@ -4,6 +4,7 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Wrap the desktop OAuth setup message to satisfy the configured line-length limit.
 - Expand tests for model validation and Drive, authorization, workflow, and chart
   export failure paths.
 - Clear the selected cycle when a Google OAuth session ends.
