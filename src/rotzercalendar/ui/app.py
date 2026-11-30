@@ -88,7 +88,7 @@ _DISTURBANCE_LABELS = {
     TemperatureDisturbance.OTHER: "Inne",
 }
 EnumType = TypeVar("EnumType", bound=StrEnum)
-_SAMPLE_CYCLE_PATH = Path(__file__).resolve().parents[3] / "cycle_1.json"
+_SAMPLE_CYCLE_PATH = Path(__file__).resolve().parents[3] / "assets" / "cycle_1.json"
 
 
 @dataclass(slots=True)
@@ -245,7 +245,7 @@ class RotzerCalendarApp:
         elif self.provider is None:
             setup_message = (
                 "Aby zalogować się na komputerze, skonfiguruj lokalny plik .env "
-                "zgodnie z DEVELOPMENT.md (GOOGLE_OAUTH_CLIENT_ID i "
+                "zgodnie z docs/DEVELOPMENT.md (GOOGLE_OAUTH_CLIENT_ID i "
                 "GOOGLE_OAUTH_CLIENT_SECRET)."
             )
         else:
@@ -312,7 +312,8 @@ class RotzerCalendarApp:
             except (OSError, ValueError) as error:
                 logger.warning("Could not load sample cycle from JSON: {}", error)
                 sample_chart = ft.Text(
-                    "Nie można wczytać przykładowego cyklu z pliku cycle_1.json. "
+                    "Nie można wczytać przykładowego cyklu z pliku "
+                    "assets/cycle_1.json. "
                     "Sprawdź, czy plik istnieje i zawiera prawidłowy cykl.",
                     color=_MUTED,
                 )
@@ -326,7 +327,8 @@ class RotzerCalendarApp:
                     ),
                     ft.Text(
                         "Poniższy wykres jest wyłącznie ilustracją opartą na danych "
-                        "z pliku cycle_1.json. Nie został zapisany na Dysku Google.",
+                        "z pliku assets/cycle_1.json. "
+                        "Nie został zapisany na Dysku Google.",
                         color=_MUTED,
                     ),
                     self._card(
@@ -1515,9 +1517,7 @@ class RotzerCalendarApp:
                 )
                 self._render()
                 return
-            self.storage = GoogleDriveStorage(GoogleDriveClient(token.access_token))
-            await self._refresh_cycles()
-            await self._refresh_preferences()
+            await self._initialize_drive_storage(token.access_token)
             self.loading = False
             self.selected_tab = 0
             self._render()
@@ -1527,14 +1527,6 @@ class RotzerCalendarApp:
             self.loading = False
             self._show_message(f"Nie udało się odczytać danych z Dysku Google. {error}")
             self._render()
-
-    async def _refresh_preferences(self) -> None:
-        if self.storage is None:
-            self.preferences = UserPreferences()
-            return
-        await self._refresh_access_token()
-        self.preferences = await asyncio.to_thread(self.storage.load_preferences)
-        self._mark_drive_access()
 
     async def _save_preferences(self, _: Event[ft.Button]) -> None:
         if self.storage is None:
@@ -1581,13 +1573,7 @@ class RotzerCalendarApp:
             self._render()
             try:
                 access_token = await authorize_drive_access()
-                self.storage = GoogleDriveStorage(GoogleDriveClient(access_token))
-                self.cycles = await asyncio.to_thread(self.storage.list_cycles)
-                self.preferences = await asyncio.to_thread(
-                    self.storage.load_preferences
-                )
-                self._mark_drive_access()
-                self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
+                await self._initialize_drive_storage(access_token)
                 self.loading = False
                 self.selected_tab = 0
                 self._render()
@@ -1641,15 +1627,17 @@ class RotzerCalendarApp:
         self.preferences = UserPreferences()
         self._render()
 
-    async def _refresh_cycles(self) -> None:
-        if self.storage is None:
-            self.cycles = []
-            return
-        await self._refresh_access_token()
-        self.cycles = await asyncio.to_thread(self.storage.list_cycles)
+    async def _initialize_drive_storage(self, access_token: str) -> None:
+        storage = GoogleDriveStorage(GoogleDriveClient(access_token))
+        cycles = await asyncio.to_thread(storage.list_cycles)
+        preferences = await asyncio.to_thread(storage.load_preferences)
+
+        self.storage = storage
+        self.cycles = cycles
+        self.preferences = preferences
+        if self.active_cycle_id not in {cycle.cycle_id for cycle in cycles}:
+            self.active_cycle_id = cycles[-1].cycle_id if cycles else None
         self._mark_drive_access()
-        if self.active_cycle_id not in {cycle.cycle_id for cycle in self.cycles}:
-            self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
 
     async def _refresh_access_token(self) -> None:
         if self.storage is None:

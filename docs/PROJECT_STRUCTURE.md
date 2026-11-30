@@ -10,16 +10,19 @@ RotzerCalendar/
 ├── .pre-commit-config.yaml            # Pre-commit and pre-push hook configuration
 ├── .python-version                    # Python version used by uv
 ├── AGENTS.md                          # Coding and agent instructions
-├── CHANGELOG.md                       # Project change history
-├── DEVELOPMENT.md                     # Developer setup, checks, and workflows
-├── IMPLEMENTATION_PLAN.md             # Implementation roadmap and current status
 ├── Makefile                           # Development and dependency-management commands
 ├── README.md                          # User-facing app overview and usage
-├── PRIVACY_POLICY.md                  # Unpublished privacy policy draft and release checklist
-├── PROJECT_SPEC.md                    # Product and software requirements specification
-├── PROJECT_STRUCTURE.md               # Current repository layout
-├── ROTZER_METHOD.md                   # Rötzer terminology and calculation reference
-├── UI_DESIGN.md                       # Detailed page-by-page UI and interaction design
+├── docs/
+│   ├── CHANGELOG.md                   # Project change history
+│   ├── DEVELOPMENT.md                 # Developer setup, checks, and workflows
+│   ├── IMPLEMENTATION_PLAN.md         # Implementation roadmap and current status
+│   ├── PLAN.md                        # Historical implementation plan
+│   ├── PRIVACY_POLICY.md              # Unpublished privacy policy draft and release checklist
+│   ├── PROJECT_SPEC.md                # Product and software requirements specification
+│   ├── PROJECT_STRUCTURE.md           # Current repository layout
+│   ├── ROTZER_METHOD.md               # Rötzer terminology and calculation reference
+│   ├── TODO.md                        # Release and implementation tasks
+│   └── UI_DESIGN.md                   # Detailed page-by-page UI and interaction design
 ├── native/
 │   └── rotzer_drive_auth/             # Flutter Android authorization plugin
 │       ├── android/
@@ -65,6 +68,7 @@ RotzerCalendar/
 │   │   └── test_app.py                # Flet view construction smoke tests
 │   └── test_placeholder.py            # Existing pytest placeholder
 └── assets/
+    ├── cycle_1.json                 # Illustrative unsigned-in cycle chart data
     └── fonts/
         ├── OFL.txt                    # Font license
         └── SansSerif-Regular.ttf      # App's only font; supports Polish diacritics

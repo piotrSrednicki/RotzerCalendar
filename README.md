@@ -17,10 +17,10 @@ are not yet verified: the native Android authorization bridge is implemented,
 but the APK build is blocked on this machine by a TLS certificate verification
 failure during JDK download. Do not ship a Google OAuth client secret in an APK.
 
-See [PROJECT_SPEC.md](PROJECT_SPEC.md) for product requirements,
-[UI_DESIGN.md](UI_DESIGN.md) for the interface, and
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for implementation status.
-[PRIVACY_POLICY.md](PRIVACY_POLICY.md) is a draft only and is not a published
+See [PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for product requirements,
+[UI_DESIGN.md](docs/UI_DESIGN.md) for the interface, and
+[IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for implementation status.
+[PRIVACY_POLICY.md](docs/PRIVACY_POLICY.md) is a draft only and is not a published
 user-facing policy.
 
 ## Run locally
@@ -34,4 +34,4 @@ make run
 
 The equivalent commands are available through the Makefile. Developer setup,
 checks, and dependency management are documented in
-[DEVELOPMENT.md](DEVELOPMENT.md).
+[DEVELOPMENT.md](docs/DEVELOPMENT.md).

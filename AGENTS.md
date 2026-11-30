@@ -12,8 +12,8 @@
   `uv-remove-dev`, `uv-sync`, and `uv-update` targets handle removal, syncing,
   and lockfile updates. Commit `uv.lock` changes with dependency changes.
 - Keep user-facing app usage in `README.md` and developer setup, checks, and
-  dependency workflows in `DEVELOPMENT.md`.
+  dependency workflows in `docs/DEVELOPMENT.md`.
 - Install Git hooks with `make install-pre-commit`. Hooks run on both pre-commit
   and pre-push; run `make static-analysis` before pushing. It runs Ruff lint
   and format checks, mypy, pydoclint through Flake8, and pytest.
-- Update `CHANGELOG.md` under `[Unreleased]` with each project change.
+- Update `docs/CHANGELOG.md` under `[Unreleased]` with each project change.

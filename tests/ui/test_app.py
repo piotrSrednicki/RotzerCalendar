@@ -90,7 +90,7 @@ def test_app_renders_drive_onboarding_without_oauth_config(
     setup_message = welcome_column.controls[5]
     assert isinstance(setup_message, ft.Text)
     assert ".env" in setup_message.value
-    assert "DEVELOPMENT.md" in setup_message.value
+    assert "docs/DEVELOPMENT.md" in setup_message.value
 
 
 def test_desktop_sign_in_without_oauth_config_explains_local_setup(
@@ -159,6 +159,47 @@ def test_login_without_access_token_shows_error_instead_of_raising() -> None:
     assert page.dialog is not None
     assert isinstance(page.dialog.content, ft.Text)
     assert "nie zwróciło tokenu dostępu" in page.dialog.content.value
+
+
+def test_desktop_login_initializes_drive_storage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeClient:
+        def __init__(self, access_token: str) -> None:
+            self.access_token = access_token
+
+    cycle = Cycle("1", date(2026, 1, 1))
+
+    class FakeStorage:
+        def __init__(self, client: FakeClient) -> None:
+            self.client = client
+
+        def list_cycles(self) -> list[Cycle]:
+            return [cycle]
+
+        def load_preferences(self) -> UserPreferences:
+            return UserPreferences()
+
+    class FakeAuthorization:
+        async def get_token(self) -> object:
+            return SimpleNamespace(access_token="desktop-access-token")
+
+    monkeypatch.setattr("rotzercalendar.ui.app.GoogleDriveClient", FakeClient)
+    monkeypatch.setattr("rotzercalendar.ui.app.GoogleDriveStorage", FakeStorage)
+    page = FakePage()
+    page.auth = FakeAuthorization()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.loading = True
+
+    asyncio.run(app._on_login(cast(Event[ft.Page], SimpleNamespace(error=None))))
+
+    assert isinstance(app.storage, FakeStorage)
+    assert app.storage.client.access_token == "desktop-access-token"
+    assert app.cycles == [cycle]
+    assert app.active_cycle_id == cycle.cycle_id
+    assert app.last_drive_access is not None
+    assert app.loading is False
+    assert app.selected_tab == 0
 
 
 def test_android_onboarding_does_not_request_oauth_client_secret(

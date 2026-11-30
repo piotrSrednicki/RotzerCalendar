@@ -9,7 +9,7 @@
 
 ## Required project-file deliverable
 
-The plan has been added to the repository root as `IMPLEMENTATION_PLAN.md`.
+The plan has been added to `IMPLEMENTATION_PLAN.md`.
 `PROJECT_STRUCTURE.md` and `CHANGELOG.md` have been updated to reference it.
 Implementation proceeds in the workstreams below.
 
