@@ -202,6 +202,25 @@ def test_desktop_login_initializes_drive_storage(
     assert app.selected_tab == 0
 
 
+def test_logout_clears_the_entire_drive_session() -> None:
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle("1", date(2026, 1, 1))
+    app.storage = cast(GoogleDriveStorage, object())
+    app.cycles = [cycle]
+    app.preferences = UserPreferences(default_measurement_time=time(7, 30))
+    app.active_cycle_id = cycle.cycle_id
+    app.last_drive_access = datetime.now().astimezone()
+
+    asyncio.run(app._on_logout(cast(Event[ft.Page], None)))
+
+    assert app.storage is None
+    assert app.cycles == []
+    assert app.preferences == UserPreferences()
+    assert app.active_cycle_id is None
+    assert app.last_drive_access is None
+
+
 def test_android_onboarding_does_not_request_oauth_client_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

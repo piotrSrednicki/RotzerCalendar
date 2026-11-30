@@ -1611,21 +1611,20 @@ class RotzerCalendarApp:
         self.disclaimer_accepted = bool(event.control.value)
 
     async def _on_sign_out(self, _: Event[ft.OutlinedButton]) -> None:
-        self.storage = None
-        self.last_drive_access = None
-        self.cycles = []
-        self.preferences = UserPreferences()
-        self.active_cycle_id = None
+        self._clear_drive_session()
         if self.page.platform != ft.PagePlatform.ANDROID:
             self.page.logout()
         self._render()
 
     async def _on_logout(self, _: Event[ft.Page]) -> None:
+        self._clear_drive_session()
+
+    def _clear_drive_session(self) -> None:
         self.storage = None
         self.last_drive_access = None
         self.cycles = []
         self.preferences = UserPreferences()
-        self._render()
+        self.active_cycle_id = None
 
     async def _initialize_drive_storage(self, access_token: str) -> None:
         storage = GoogleDriveStorage(GoogleDriveClient(access_token))

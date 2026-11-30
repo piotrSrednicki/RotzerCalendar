@@ -4,6 +4,7 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Clear the selected cycle when a Google OAuth session ends.
 - Share initial Google Drive storage setup between desktop and Android sign-in.
 - Move project documentation into `docs/` and the illustrative cycle JSON into
   `assets/cycle_1.json`.
