@@ -124,6 +124,43 @@ def test_drive_storage_updates_existing_cycle_without_duplicate_index_entry() ->
     assert len(index["cycles"]) == 1
 
 
+def test_drive_storage_deletes_cycle_file_and_index_entry() -> None:
+    drive = MemoryDrive()
+    storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
+    first = Cycle("1", date(2026, 1, 1))
+    second = Cycle("2", date(2026, 2, 1))
+    storage.save_cycle(first)
+    storage.save_cycle(second)
+
+    storage.delete_cycle(first.cycle_id)
+
+    assert storage.list_cycles() == [second]
+    assert "cycle_1.json" not in {item["name"] for item in drive.files.values()}
+    index_id = next(
+        file_id for file_id, item in drive.files.items() if item["name"] == "index.json"
+    )
+    index = json.loads(drive.contents[index_id])
+    assert [item["cycle_id"] for item in index["cycles"]] == ["2"]
+
+
+def test_drive_storage_restores_index_when_cycle_file_deletion_fails() -> None:
+    class FailingCycleDeleteDrive(MemoryDrive):
+        def delete_file(self, file_id: str) -> None:
+            if self.files[file_id]["name"] == "cycle_1.json":
+                raise DriveStorageError("permission denied")
+            super().delete_file(file_id)
+
+    drive = FailingCycleDeleteDrive()
+    storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
+    cycle = Cycle("1", date(2026, 1, 1))
+    storage.save_cycle(cycle)
+
+    with pytest.raises(DriveStorageError, match="was not deleted"):
+        storage.delete_cycle(cycle.cycle_id)
+
+    assert storage.list_cycles() == [cycle]
+
+
 def test_drive_storage_rebuilds_missing_index_from_saved_cycles() -> None:
     drive = MemoryDrive()
     initial_storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))

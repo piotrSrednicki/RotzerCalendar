@@ -77,6 +77,10 @@ User measurement defaults are stored as versioned JSON in
 those defaults; if no settings file exists, the app uses built-in defaults
 until the user saves preferences.
 
+When there are no saved cycles, the chart preview loads the sample data from the
+repository-root `cycle_1.json`. Edit that file to change the illustrative chart;
+it is not imported into or saved to Google Drive.
+
 ## Android builds
 
 The `make build-apk` and `make build-aab` targets delegate to Flet. They require

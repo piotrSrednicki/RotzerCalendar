@@ -257,6 +257,48 @@ class GoogleDriveStorage:
             )
         self._save_index(folder_id, index)
 
+    def delete_cycle(self, cycle_id: str) -> None:
+        """Permanently delete one cycle file and remove it from the Drive index."""
+        folder_id = self._ensure_folder()
+        index = self._get_index(folder_id)
+        indexed_cycles = index["cycles"]
+        if not isinstance(indexed_cycles, list):
+            raise DriveStorageError("The Drive index contains invalid cycle data")
+        matches = [
+            item
+            for item in indexed_cycles
+            if isinstance(item, dict) and item.get("cycle_id") == cycle_id
+        ]
+        if len(matches) != 1:
+            raise DriveStorageError(f"Cycle {cycle_id} was not found in Google Drive.")
+        file_id = matches[0].get("file_id")
+        if not isinstance(file_id, str):
+            raise DriveStorageError("The Drive index contains an invalid file ID")
+
+        original_cycles = indexed_cycles.copy()
+        index["cycles"] = [
+            item
+            for item in indexed_cycles
+            if not (isinstance(item, dict) and item.get("cycle_id") == cycle_id)
+        ]
+        self._save_index(folder_id, index)
+        try:
+            self.client.delete_file(file_id)
+        except DriveStorageError as error:
+            index["cycles"] = original_cycles
+            try:
+                self._save_index(folder_id, index)
+            except DriveStorageError as rollback_error:
+                self._clear_cached_file_ids()
+                raise DriveStorageError(
+                    f"Could not delete cycle {cycle_id}; restoring its Drive index "
+                    f"entry also failed. Original error: {error}. "
+                    f"Index recovery error: {rollback_error}."
+                ) from rollback_error
+            raise DriveStorageError(
+                f"Cycle {cycle_id} was not deleted from Google Drive. {error}"
+            ) from error
+
     def save_export(self, filename: str, mime_type: str, content: bytes) -> None:
         """Upload an export into the app's Drive folder."""
         self.client.create_file(filename, mime_type, content, self._ensure_folder())

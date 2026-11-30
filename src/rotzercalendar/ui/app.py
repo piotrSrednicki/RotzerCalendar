@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
+from pathlib import Path
 from typing import Mapping, TypeVar, cast
 
 import flet as ft
@@ -87,6 +88,7 @@ _DISTURBANCE_LABELS = {
     TemperatureDisturbance.OTHER: "Inne",
 }
 EnumType = TypeVar("EnumType", bound=StrEnum)
+_SAMPLE_CYCLE_PATH = Path(__file__).resolve().parents[3] / "cycle_1.json"
 
 
 @dataclass(slots=True)
@@ -113,29 +115,8 @@ class ObservationFormData:
 
 
 def _illustrative_chart_cycle() -> Cycle:
-    start_date = date.today() - timedelta(days=6)
-    sample_temperatures = (
-        "36.42",
-        "36.48",
-        "36.45",
-        "36.53",
-        "36.49",
-        "36.58",
-        "36.54",
-    )
-    return Cycle(
-        cycle_id="PRZYKŁAD",
-        start_date=start_date,
-        observations=tuple(
-            DailyObservation(
-                observed_on=start_date + timedelta(days=index),
-                temperature_c=Decimal(temperature),
-                measured_at=time(7, 0),
-                temperature_site=TemperatureSite.MOUTH,
-            )
-            for index, temperature in enumerate(sample_temperatures)
-        ),
-    )
+    """Load the local sample cycle used for the unsigned-in chart preview."""
+    return Cycle.from_json(_SAMPLE_CYCLE_PATH.read_text(encoding="utf-8"))
 
 
 def _google_provider() -> GoogleOAuthProvider | None:
@@ -324,6 +305,17 @@ class RotzerCalendarApp:
     def _chart_view(self) -> ft.Control:
         cycle = self._active_cycle()
         if cycle is None:
+            try:
+                sample_chart = self._chart_image(
+                    _illustrative_chart_cycle(), interactive=False
+                )
+            except (OSError, ValueError) as error:
+                logger.warning("Could not load sample cycle from JSON: {}", error)
+                sample_chart = ft.Text(
+                    "Nie można wczytać przykładowego cyklu z pliku cycle_1.json. "
+                    "Sprawdź, czy plik istnieje i zawiera prawidłowy cykl.",
+                    color=_MUTED,
+                )
             return self._scrollable(
                 [
                     ft.Text(
@@ -333,8 +325,8 @@ class RotzerCalendarApp:
                         color=_TEXT,
                     ),
                     ft.Text(
-                        "Poniższy wykres jest wyłącznie ilustracją. Zawiera "
-                        "fikcyjne pomiary i nie został zapisany na Dysku Google.",
+                        "Poniższy wykres jest wyłącznie ilustracją opartą na danych "
+                        "z pliku cycle_1.json. Nie został zapisany na Dysku Google.",
                         color=_MUTED,
                     ),
                     self._card(
@@ -346,9 +338,7 @@ class RotzerCalendarApp:
                                     weight=ft.FontWeight.W_600,
                                     color=_TEXT,
                                 ),
-                                self._chart_image(
-                                    _illustrative_chart_cycle(), interactive=False
-                                ),
+                                sample_chart,
                                 ft.Text(
                                     "Przykładowe wartości nie są normą ani "
                                     "wskazówką medyczną. Zapisz własne obserwacje, "
@@ -698,6 +688,15 @@ class RotzerCalendarApp:
                                         on_click=lambda _, value=cycle: (
                                             self._show_observation_form(cycle=value)
                                         ),
+                                    ),
+                                    ft.TextButton(
+                                        "Usuń cykl",
+                                        icon=ft.Icons.DELETE_OUTLINE,
+                                        on_click=lambda _, value=cycle: (
+                                            self._confirm_delete_cycle(value)
+                                        ),
+                                        style=ft.ButtonStyle(color=_TERRACOTTA),
+                                        disabled=self.loading,
                                     ),
                                 ],
                                 wrap=True,
@@ -1507,6 +1506,15 @@ class RotzerCalendarApp:
             return
         try:
             token = await authorization.get_token()
+            if token is None or not token.access_token:
+                self.loading = False
+                logger.warning("Google sign-in completed without an access token.")
+                self._show_message(
+                    "Logowanie Google nie zwróciło tokenu dostępu. "
+                    "Spróbuj ponownie połączyć konto."
+                )
+                self._render()
+                return
             self.storage = GoogleDriveStorage(GoogleDriveClient(token.access_token))
             await self._refresh_cycles()
             await self._refresh_preferences()
@@ -1726,7 +1734,7 @@ class RotzerCalendarApp:
             cycle.observations,
             key=lambda item: item.observed_on,
             reverse=True,
-        )[:14]:
+        ):
             summary: list[str] = [_BLEEDING_LABELS[observation.bleeding]]
             if observation.temperature_c is not None:
                 summary.append(f"{observation.temperature_c:.2f} °C")
@@ -1739,7 +1747,28 @@ class RotzerCalendarApp:
                     ft.ListTile(
                         title=ft.Text(observation.observed_on.isoformat()),
                         subtitle=ft.Text(" · ".join(summary)),
-                        trailing=ft.Icon(ft.Icons.EDIT, color=_SAGE),
+                        trailing=ft.Row(
+                            [
+                                ft.IconButton(
+                                    icon=ft.Icons.EDIT,
+                                    tooltip="Edytuj wpis",
+                                    icon_color=_SAGE,
+                                    on_click=lambda _, day=observation.observed_on: (
+                                        self._edit_day(cycle, day)
+                                    ),
+                                ),
+                                ft.IconButton(
+                                    icon=ft.Icons.DELETE_OUTLINE,
+                                    tooltip="Usuń wpis",
+                                    icon_color=_TERRACOTTA,
+                                    on_click=lambda _, value=observation: (
+                                        self._confirm_delete_observation(cycle, value)
+                                    ),
+                                    disabled=self.loading,
+                                ),
+                            ],
+                            tight=True,
+                        ),
                         on_click=lambda _, day=observation.observed_on: self._edit_day(
                             cycle, day
                         ),
@@ -1750,6 +1779,153 @@ class RotzerCalendarApp:
 
     def _edit_day(self, cycle: Cycle, observed_on: date) -> None:
         self._show_observation_form(cycle, selected_date=observed_on)
+
+    def _confirm_delete_observation(
+        self, cycle: Cycle, observation: DailyObservation
+    ) -> None:
+        dialog: ft.AlertDialog
+
+        def confirm(_: Event[ft.Button]) -> None:
+            self.page.run_task(self._delete_observation, cycle, observation, dialog)
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Usunąć wpis?"),
+            content=ft.Text(
+                f"Wpis z dnia {observation.observed_on:%d.%m.%Y} zostanie trwale "
+                "usunięty z cyklu. Tej operacji nie można cofnąć."
+            ),
+            actions=[
+                ft.TextButton("Anuluj", on_click=lambda _: self._close_dialog(dialog)),
+                ft.FilledButton(
+                    "Usuń wpis",
+                    icon=ft.Icons.DELETE_OUTLINE,
+                    on_click=confirm,
+                    style=ft.ButtonStyle(bgcolor=_TERRACOTTA, color=_CARD),
+                ),
+            ],
+        )
+        self.page.show_dialog(dialog)
+
+    def _confirm_delete_cycle(self, cycle: Cycle) -> None:
+        dialog: ft.AlertDialog
+
+        def confirm(_: Event[ft.Button]) -> None:
+            self.page.run_task(self._delete_cycle, cycle, dialog)
+
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(f"Usunąć cykl {cycle.cycle_id}?"),
+            content=ft.Text(
+                "Cykl wraz ze wszystkimi zapisanymi wpisami zostanie trwale "
+                "usunięty z Dysku Google. Tej operacji nie można cofnąć."
+            ),
+            actions=[
+                ft.TextButton("Anuluj", on_click=lambda _: self._close_dialog(dialog)),
+                ft.FilledButton(
+                    "Usuń cykl",
+                    icon=ft.Icons.DELETE_FOREVER,
+                    on_click=confirm,
+                    style=ft.ButtonStyle(bgcolor=_TERRACOTTA, color=_CARD),
+                ),
+            ],
+        )
+        self.page.show_dialog(dialog)
+
+    async def _delete_observation(
+        self,
+        cycle: Cycle,
+        observation: DailyObservation,
+        dialog: ft.AlertDialog,
+    ) -> None:
+        if self.storage is None:
+            self._close_dialog(dialog)
+            self._show_message("Połącz się z Google Drive, aby usunąć wpis.")
+            return
+        storage = self.storage
+        updated_cycle = Cycle(
+            cycle_id=cycle.cycle_id,
+            start_date=cycle.start_date,
+            end_date=cycle.end_date,
+            notes=cycle.notes,
+            observations=tuple(
+                item
+                for item in cycle.observations
+                if item.observed_on != observation.observed_on
+            ),
+        )
+        self.loading = True
+        self._render()
+        try:
+            await self._refresh_access_token()
+            await asyncio.to_thread(storage.save_cycle, updated_cycle)
+            self.cycles = [
+                updated_cycle if item.cycle_id == cycle.cycle_id else item
+                for item in self.cycles
+            ]
+            self._mark_drive_access()
+            self.loading = False
+            self._close_dialog(dialog)
+            self._render()
+            self._show_message("Wpis został usunięty.")
+        except (DriveStorageError, AndroidAuthorizationError) as error:
+            logger.warning("Cycle observation deletion failed: {}", error)
+            await self._reload_cycles_after_delete_failure(storage)
+            self.loading = False
+            self._close_dialog(dialog)
+            self._render()
+            self._show_message(f"Nie udało się usunąć wpisu. {error}")
+
+    async def _delete_cycle(self, cycle: Cycle, dialog: ft.AlertDialog) -> None:
+        if self.storage is None:
+            self._close_dialog(dialog)
+            self._show_message("Połącz się z Google Drive, aby usunąć cykl.")
+            return
+        storage = self.storage
+        self.loading = True
+        self._render()
+        try:
+            await self._refresh_access_token()
+            await asyncio.to_thread(storage.delete_cycle, cycle.cycle_id)
+            self.cycles = [
+                item for item in self.cycles if item.cycle_id != cycle.cycle_id
+            ]
+            if self.active_cycle_id == cycle.cycle_id:
+                self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
+            if self.export_cycle_id == cycle.cycle_id:
+                self.export_cycle_id = ""
+            self.comparison_cycle_ids = [
+                cycle_id if cycle_id != cycle.cycle_id else ""
+                for cycle_id in self.comparison_cycle_ids
+            ]
+            self._mark_drive_access()
+            self.loading = False
+            self._close_dialog(dialog)
+            self._render()
+            self._show_message(f"Cykl {cycle.cycle_id} został usunięty.")
+        except (DriveStorageError, AndroidAuthorizationError) as error:
+            logger.warning("Cycle deletion failed: {}", error)
+            await self._reload_cycles_after_delete_failure(storage)
+            self.loading = False
+            self._close_dialog(dialog)
+            self._render()
+            self._show_message(f"Nie udało się usunąć cyklu. {error}")
+
+    async def _reload_cycles_after_delete_failure(
+        self, storage: GoogleDriveStorage
+    ) -> None:
+        try:
+            await self._refresh_access_token()
+            self.cycles = await asyncio.to_thread(storage.list_cycles)
+            if self.active_cycle_id not in {item.cycle_id for item in self.cycles}:
+                self.active_cycle_id = self.cycles[-1].cycle_id if self.cycles else None
+            self._mark_drive_access()
+        except (DriveStorageError, AndroidAuthorizationError) as error:
+            logger.warning("Could not reload cycles after deletion failure: {}", error)
+            self.storage = None
+            self.cycles = []
+            self.active_cycle_id = None
+            self.last_drive_access = None
 
     def _enum_dropdown(
         self,

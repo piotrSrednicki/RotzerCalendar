@@ -4,6 +4,9 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Add confirmation-protected deletion for individual observations and cycles.
+- Handle Google OAuth callbacks that complete without an access token.
+- Use the root `cycle_1.json` file as the unsigned-in chart preview data.
 - Keep Flet CLI and web dependencies out of the Android runtime package to avoid
   installing desktop-only packages on Android.
 - Add an explicit confirmation workflow to delete RotzerCalendar-managed cycle,

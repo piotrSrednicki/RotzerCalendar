@@ -2,12 +2,15 @@ import asyncio
 from collections.abc import Callable
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import flet as ft
 import pytest
 from flet.controls.control_event import Event
 
+import rotzercalendar.ui.app as app_module
 from rotzercalendar.models.cycle import (
     CervixConsistency,
     CervixOpening,
@@ -139,6 +142,25 @@ def test_desktop_sign_in_shows_oauth_start_error_details(
     assert "authorization service unavailable" in page.dialog.content.value
 
 
+def test_login_without_access_token_shows_error_instead_of_raising() -> None:
+    class FakeAuthorization:
+        async def get_token(self) -> None:
+            return None
+
+    page = FakePage()
+    page.auth = FakeAuthorization()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    app.loading = True
+
+    asyncio.run(app._on_login(cast(Event[ft.Page], SimpleNamespace(error=None))))
+
+    assert app.storage is None
+    assert app.loading is False
+    assert page.dialog is not None
+    assert isinstance(page.dialog.content, ft.Text)
+    assert "nie zwróciło tokenu dostępu" in page.dialog.content.value
+
+
 def test_android_onboarding_does_not_request_oauth_client_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -202,7 +224,7 @@ def test_empty_chart_shows_clearly_labeled_illustrative_graph() -> None:
     content = chart_view.content
     assert isinstance(content, ft.Column)
     assert isinstance(content.controls[1], ft.Text)
-    assert "fikcyjne pomiary" in content.controls[1].value
+    assert "cycle_1.json" in content.controls[1].value
 
     chart_card = content.controls[2]
     assert isinstance(chart_card, ft.Card)
@@ -214,6 +236,22 @@ def test_empty_chart_shows_clearly_labeled_illustrative_graph() -> None:
     assert isinstance(graph, ft.Image)
     assert graph.src
     assert not app.cycles
+
+
+def test_illustrative_chart_cycle_loads_cycle_1_json(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sample_cycle = Cycle(
+        cycle_id="sample-file",
+        start_date=date(2026, 3, 1),
+        observations=(DailyObservation(observed_on=date(2026, 3, 1)),),
+    )
+    sample_path = tmp_path / "cycle_1.json"
+    sample_path.write_text(sample_cycle.to_json(), encoding="utf-8")
+    monkeypatch.setattr(app_module, "_SAMPLE_CYCLE_PATH", sample_path)
+
+    assert app_module._illustrative_chart_cycle() == sample_cycle
 
 
 def test_chart_day_controls_open_the_selected_observation_date() -> None:
@@ -547,6 +585,93 @@ def test_drive_data_deletion_requires_confirmation_and_can_be_cancelled() -> Non
 
     assert not dialog.open
     assert app.storage is not None
+
+
+def test_observation_deletion_requires_confirmation_and_updates_saved_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MemoryStorage:
+        saved_cycle: Cycle | None = None
+
+        def save_cycle(self, cycle: Cycle) -> None:
+            self.saved_cycle = cycle
+
+    async def skip_token_refresh() -> None:
+        return
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    first = DailyObservation(observed_on=date(2026, 1, 1))
+    second = DailyObservation(observed_on=date(2026, 1, 2))
+    cycle = Cycle("1", date(2026, 1, 1), observations=(first, second))
+    app.cycles = [cycle]
+    app.active_cycle_id = cycle.cycle_id
+    storage = MemoryStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+
+    app._confirm_delete_observation(cycle, first)
+    confirmation = page.dialog
+    assert confirmation is not None
+    assert "01.01.2026" in cast(ft.Text, confirmation.content).value
+    delete_button = next(
+        action for action in confirmation.actions if isinstance(action, ft.FilledButton)
+    )
+    assert delete_button.on_click is not None
+    cast(Callable[[Event[ft.Button]], None], delete_button.on_click)(
+        cast(Event[ft.Button], None)
+    )
+
+    assert storage.saved_cycle is not None
+    assert storage.saved_cycle.observations == (second,)
+    assert app.cycles == [storage.saved_cycle]
+    assert page.dialog is not None
+    assert "Wpis został usunięty" in cast(ft.Text, page.dialog.content).value
+
+
+def test_cycle_deletion_requires_confirmation_and_removes_saved_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class MemoryStorage:
+        deleted_cycle_id: str | None = None
+
+        def delete_cycle(self, cycle_id: str) -> None:
+            self.deleted_cycle_id = cycle_id
+
+    async def skip_token_refresh() -> None:
+        return
+
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle("1", date(2026, 1, 1))
+    remaining = Cycle("2", date(2026, 2, 1))
+    app.cycles = [cycle, remaining]
+    app.active_cycle_id = cycle.cycle_id
+    app.export_cycle_id = cycle.cycle_id
+    app.comparison_cycle_ids = [cycle.cycle_id, remaining.cycle_id, ""]
+    storage = MemoryStorage()
+    app.storage = cast(GoogleDriveStorage, storage)
+    monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
+
+    app._confirm_delete_cycle(cycle)
+    confirmation = page.dialog
+    assert confirmation is not None
+    assert "wszystkimi zapisanymi wpisami" in cast(ft.Text, confirmation.content).value
+    delete_button = next(
+        action for action in confirmation.actions if isinstance(action, ft.FilledButton)
+    )
+    assert delete_button.on_click is not None
+    cast(Callable[[Event[ft.Button]], None], delete_button.on_click)(
+        cast(Event[ft.Button], None)
+    )
+
+    assert storage.deleted_cycle_id == cycle.cycle_id
+    assert app.cycles == [remaining]
+    assert app.active_cycle_id == remaining.cycle_id
+    assert app.export_cycle_id == ""
+    assert app.comparison_cycle_ids == ["", remaining.cycle_id, ""]
+    assert page.dialog is not None
+    assert "Cykl 1 został usunięty" in cast(ft.Text, page.dialog.content).value
 
 
 def test_confirmed_drive_data_deletion_clears_in_memory_user_data(
