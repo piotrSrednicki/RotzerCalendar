@@ -14,6 +14,18 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFError, TTFont
 from reportlab.pdfgen.canvas import Canvas
 
+from rotzercalendar.constants import (
+    BACKGROUND_COLOR,
+    SAGE_COLOR,
+    TERRACOTTA_COLOR,
+    TEXT_COLOR,
+)
+from rotzercalendar.constants import (
+    MAX_COMPARISON_CYCLES as _MAX_COMPARE_CYCLES,
+)
+from rotzercalendar.constants import (
+    MIN_COMPARISON_CYCLES as _MIN_COMPARE_CYCLES,
+)
 from rotzercalendar.models.cycle import Cycle
 
 _WIDTH = 1200
@@ -26,8 +38,6 @@ _MIN_TEMP = 36.0
 _MAX_TEMP = 37.5
 _TEMP_STEP = 0.05
 _FONT_NAME = "RotzerSansSerif"
-_MIN_COMPARE_CYCLES = 2
-_MAX_COMPARE_CYCLES = 3
 
 
 class ChartExportError(RuntimeError):
@@ -35,7 +45,11 @@ class ChartExportError(RuntimeError):
 
 
 def _default_font_path() -> Path:
-    """Perform the default font path operation."""
+    """Perform the default font path operation.
+
+    Returns:
+        Path: Value produced by default font path.
+    """
     asset_path = Path("assets/fonts/SansSerif-Regular.ttf")
     candidates = [Path.cwd() / asset_path]
     candidates.extend(
@@ -54,8 +68,8 @@ class CycleChartExporter:
         """Initialize the chart renderer.
 
         Args:
-            font_path (Path | None): Font file path, or ``None`` to locate the
-                bundled font.
+            font_path (Path | None): Font file path, or None to locate the bundled
+                font.
         """
         self._font_path = font_path or _default_font_path()
 
@@ -63,15 +77,18 @@ class CycleChartExporter:
         """Return a PNG chart of recorded temperatures and observations.
 
         Args:
-            cycle (Cycle): Cycle to render.
+            cycle (Cycle): Cycle whose observations are being processed.
 
         Returns:
-            bytes: Encoded PNG image.
+            bytes: Encoded output produced by the operation.
+
+        Raises:
+            ChartExportError: If the chart cannot be generated or exported.
         """
         try:
             font = ImageFont.truetype(str(self._font_path), 25)
             title_font = ImageFont.truetype(str(self._font_path), 38)
-            image = Image.new("RGB", (_WIDTH, _HEIGHT), "#F8F6F0")
+            image = Image.new("RGB", (_WIDTH, _HEIGHT), BACKGROUND_COLOR)
             draw = ImageDraw.Draw(image)
             self._draw_png(cycle, draw, font, title_font)
             buffer = BytesIO()
@@ -87,10 +104,13 @@ class CycleChartExporter:
         """Return a PDF chart of recorded temperatures and observations.
 
         Args:
-            cycle (Cycle): Cycle to render.
+            cycle (Cycle): Cycle whose observations are being processed.
 
         Returns:
-            bytes: Encoded PDF document.
+            bytes: Encoded output produced by the operation.
+
+        Raises:
+            ChartExportError: If the chart cannot be generated or exported.
         """
         try:
             pdfmetrics.registerFont(TTFont(_FONT_NAME, str(self._font_path)))
@@ -109,16 +129,21 @@ class CycleChartExporter:
         """Return one PNG containing one chart per cycle.
 
         Args:
-            cycles (list[Cycle]): Cycles to render from top to bottom.
+            cycles (list[Cycle]): Cycles included in this operation.
 
         Returns:
-            bytes: Encoded PNG image containing all cycle charts.
+            bytes: Encoded output produced by the operation.
+
+        Raises:
+            ChartExportError: If the chart cannot be generated or exported.
         """
         if not cycles:
             raise ChartExportError("Select at least one cycle to export.")
         rendered = [Image.open(BytesIO(self.to_png(cycle))) for cycle in cycles]
         try:
-            image = Image.new("RGB", (_WIDTH, _HEIGHT * len(rendered)), "#F8F6F0")
+            image = Image.new(
+                "RGB", (_WIDTH, _HEIGHT * len(rendered)), BACKGROUND_COLOR
+            )
             for index, chart in enumerate(rendered):
                 image.paste(chart.convert("RGB"), (0, index * _HEIGHT))
             buffer = BytesIO()
@@ -132,10 +157,13 @@ class CycleChartExporter:
         """Return one multipage PDF containing one chart per cycle.
 
         Args:
-            cycles (list[Cycle]): Cycles to render, one per PDF page.
+            cycles (list[Cycle]): Cycles included in this operation.
 
         Returns:
-            bytes: Encoded multipage PDF document.
+            bytes: Encoded output produced by the operation.
+
+        Raises:
+            ChartExportError: If the chart cannot be generated or exported.
         """
         if not cycles:
             raise ChartExportError("Select at least one cycle to export.")
@@ -157,12 +185,14 @@ class CycleChartExporter:
         """Return an overlay chart aligned by cycle day or marked mucus peak.
 
         Args:
-            cycles (list[Cycle]): Two or three cycles to compare.
-            alignment (str): Comparison anchor, either ``cycle_day`` or
-                ``mucus_peak``.
+            cycles (list[Cycle]): Cycles included in this operation.
+            alignment (str): Alignment used to compare cycle charts.
 
         Returns:
-            bytes: Encoded PNG comparison chart.
+            bytes: Encoded output produced by the operation.
+
+        Raises:
+            ChartExportError: If the chart cannot be generated or exported.
         """
         if not _MIN_COMPARE_CYCLES <= len(cycles) <= _MAX_COMPARE_CYCLES:
             raise ChartExportError("Choose two or three cycles to compare.")
@@ -170,14 +200,14 @@ class CycleChartExporter:
             raise ChartExportError("Choose a supported cycle comparison alignment.")
         font = ImageFont.truetype(str(self._font_path), 22)
         title_font = ImageFont.truetype(str(self._font_path), 36)
-        image = Image.new("RGB", (_WIDTH, _HEIGHT), "#F8F6F0")
+        image = Image.new("RGB", (_WIDTH, _HEIGHT), BACKGROUND_COLOR)
         draw = ImageDraw.Draw(image)
         title = (
             "Porównanie — dzień cyklu"
             if alignment == "cycle_day"
             else "Porównanie — dzień względem szczytu śluzu"
         )
-        draw.text((80, 48), title, fill="#26332B", font=title_font)
+        draw.text((80, 48), title, fill=TEXT_COLOR, font=title_font)
         all_values = [
             float(item.temperature_c)
             for cycle in cycles
@@ -197,7 +227,9 @@ class CycleChartExporter:
                 width=1,
             )
             if step % 5 == 0:
-                draw.text((26, y - 14), f"{temperature:.2f}", fill="#526B5B", font=font)
+                draw.text(
+                    (26, y - 14), f"{temperature:.2f}", fill=SAGE_COLOR, font=font
+                )
 
         anchors: dict[str, date | None] = {}
         offsets: dict[str, int] = {}
@@ -221,11 +253,11 @@ class CycleChartExporter:
             """Return the horizontal comparison day for one observation.
 
             Args:
-                cycle (Cycle): Cycle containing the observation.
-                observed_on (date): Date of the observation to position.
+                cycle (Cycle): Cycle whose observations are being processed.
+                observed_on (date): Value used by chart day.
 
             Returns:
-                int: Day offset from the cycle start or its marked peak.
+                int: Value produced by chart day.
             """
             day = (observed_on - cycle.start_date).days
             return day - offsets[cycle.cycle_id] if alignment == "mucus_peak" else day
@@ -240,7 +272,7 @@ class CycleChartExporter:
         minimum_day = min(x_values, default=0)
         maximum_day = max(x_values, default=1)
         day_span = max(1, maximum_day - minimum_day)
-        colors_by_cycle = ["#526B5B", "#C87968", "#6F9CAB"]
+        colors_by_cycle = [SAGE_COLOR, TERRACOTTA_COLOR, "#6F9CAB"]
 
         for index, cycle in enumerate(cycles):
             color = colors_by_cycle[index]
@@ -283,7 +315,11 @@ class CycleChartExporter:
                 radius = 8
                 draw.ellipse(
                     (x - radius, y - radius, x + radius, y + radius),
-                    fill="#F8F6F0" if observation.temperature_disturbances else color,
+                    fill=(
+                        BACKGROUND_COLOR
+                        if observation.temperature_disturbances
+                        else color
+                    ),
                     outline=color,
                     width=3,
                 )
@@ -298,12 +334,22 @@ class CycleChartExporter:
         font: ImageFont.FreeTypeFont,
         title_font: ImageFont.FreeTypeFont,
     ) -> None:
-        """Perform the draw png operation."""
-        draw.text((80, 48), "Karta cyklu", fill="#26332B", font=title_font)
+        """Perform the draw png operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            draw (ImageDraw.ImageDraw): Drawing context used to render the chart.
+            font (ImageFont.FreeTypeFont): Font used to render chart labels.
+            title_font (ImageFont.FreeTypeFont): Font used to render chart titles.
+
+        Returns:
+            None: No value is returned.
+        """
+        draw.text((80, 48), "Karta cyklu", fill=TEXT_COLOR, font=title_font)
         draw.text(
             (82, 100),
             f"Cykl {cycle.cycle_id}  •  {cycle.start_date.isoformat()}",
-            fill="#526B5B",
+            fill=SAGE_COLOR,
             font=font,
         )
         lower_temp, upper_temp = _temperature_bounds(cycle)
@@ -318,7 +364,17 @@ class CycleChartExporter:
         lower_temp: float,
         upper_temp: float,
     ) -> None:
-        """Perform the draw png grid operation."""
+        """Perform the draw png grid operation.
+
+        Args:
+            draw (ImageDraw.ImageDraw): Drawing context used to render the chart.
+            font (ImageFont.FreeTypeFont): Font used to render chart labels.
+            lower_temp (float): Lower bound of the displayed temperature range.
+            upper_temp (float): Upper bound of the displayed temperature range.
+
+        Returns:
+            None: No value is returned.
+        """
         steps = round((upper_temp - lower_temp) / _TEMP_STEP)
         for step in range(steps + 1):
             temperature = lower_temp + step * _TEMP_STEP
@@ -328,7 +384,9 @@ class CycleChartExporter:
             line_color = "#D5D6CE" if step % 5 == 0 else "#E9E8E1"
             draw.line((_CHART_LEFT, y, _CHART_RIGHT, y), fill=line_color, width=1)
             if step % 5 == 0:
-                draw.text((26, y - 14), f"{temperature:.2f}", fill="#526B5B", font=font)
+                draw.text(
+                    (26, y - 14), f"{temperature:.2f}", fill=SAGE_COLOR, font=font
+                )
         draw.line(
             (_CHART_LEFT, _CHART_TOP, _CHART_LEFT, _CHART_BOTTOM),
             fill="#7F897F",
@@ -348,11 +406,22 @@ class CycleChartExporter:
         lower_temp: float,
         upper_temp: float,
     ) -> None:
-        """Perform the draw png points operation."""
+        """Perform the draw png points operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            draw (ImageDraw.ImageDraw): Drawing context used to render the chart.
+            font (ImageFont.FreeTypeFont): Font used to render chart labels.
+            lower_temp (float): Lower bound of the displayed temperature range.
+            upper_temp (float): Upper bound of the displayed temperature range.
+
+        Returns:
+            None: No value is returned.
+        """
         observations = sorted(cycle.observations, key=lambda item: item.observed_on)
         if not observations:
             draw.text(
-                (300, 350), "Brak zapisanych obserwacji", fill="#526B5B", font=font
+                (300, 350), "Brak zapisanych obserwacji", fill=SAGE_COLOR, font=font
             )
             return
         span_days = max(
@@ -382,7 +451,7 @@ class CycleChartExporter:
         if len(points) > 1:
             draw.line(
                 [(x, y) for x, y, _ in points],
-                fill="#526B5B",
+                fill=SAGE_COLOR,
                 width=5,
                 joint="curve",
             )
@@ -391,19 +460,30 @@ class CycleChartExporter:
             radius = 9
             draw.ellipse(
                 (x - radius, y - radius, x + radius, y + radius),
-                fill="#F8F6F0" if disturbed else "#526B5B",
-                outline="#526B5B",
+                fill=BACKGROUND_COLOR if disturbed else SAGE_COLOR,
+                outline=SAGE_COLOR,
                 width=4,
             )
             day = (observation.observed_on - cycle.start_date).days + 1
-            draw.text((x - 10, _CHART_BOTTOM + 18), str(day), fill="#26332B", font=font)
+            draw.text(
+                (x - 10, _CHART_BOTTOM + 18), str(day), fill=TEXT_COLOR, font=font
+            )
 
     def _draw_png_observations(
         self, cycle: Cycle, draw: ImageDraw.ImageDraw, font: ImageFont.FreeTypeFont
     ) -> None:
-        """Perform the draw png observations operation."""
+        """Perform the draw png observations operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            draw (ImageDraw.ImageDraw): Drawing context used to render the chart.
+            font (ImageFont.FreeTypeFont): Font used to render chart labels.
+
+        Returns:
+            None: No value is returned.
+        """
         y = 700
-        draw.text((82, y), "Obserwacje", fill="#26332B", font=font)
+        draw.text((82, y), "Obserwacje", fill=TEXT_COLOR, font=font)
         lines: list[str] = []
         for observation in sorted(
             cycle.observations, key=lambda item: item.observed_on
@@ -418,19 +498,27 @@ class CycleChartExporter:
             lines.append(" · ".join(parts))
         for line in lines[:3]:
             y += 38
-            draw.text((82, y), line[:100], fill="#26332B", font=font)
+            draw.text((82, y), line[:100], fill=TEXT_COLOR, font=font)
 
     def _draw_pdf(self, cycle: Cycle, canvas: Canvas) -> None:
-        """Perform the draw pdf operation."""
+        """Perform the draw pdf operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            canvas (Canvas): PDF canvas used to render the chart.
+
+        Returns:
+            None: No value is returned.
+        """
         page_width, page_height = landscape(A4)
         left, right = 60, page_width - 35
         top, bottom = page_height - 90, 100
         canvas.setTitle(f"Karta cyklu {cycle.cycle_id}")
-        canvas.setFillColor(colors.HexColor("#26332B"))
+        canvas.setFillColor(colors.HexColor(TEXT_COLOR))
         canvas.setFont(_FONT_NAME, 24)
         canvas.drawString(left, page_height - 48, "Karta cyklu")
         canvas.setFont(_FONT_NAME, 12)
-        canvas.setFillColor(colors.HexColor("#526B5B"))
+        canvas.setFillColor(colors.HexColor(SAGE_COLOR))
         canvas.drawString(
             left,
             page_height - 70,
@@ -447,7 +535,7 @@ class CycleChartExporter:
             canvas.setLineWidth(0.7 if step % 5 == 0 else 0.3)
             canvas.line(left + 40, y, right, y)
             if step % 5 == 0:
-                canvas.setFillColor(colors.HexColor("#526B5B"))
+                canvas.setFillColor(colors.HexColor(SAGE_COLOR))
                 canvas.drawString(left, y - 4, f"{temperature:.2f} °C")
 
         observations = sorted(cycle.observations, key=lambda item: item.observed_on)
@@ -477,8 +565,8 @@ class CycleChartExporter:
             for observation in observations
             if observation.temperature_c is not None
         ]
-        canvas.setStrokeColor(colors.HexColor("#526B5B"))
-        canvas.setFillColor(colors.HexColor("#526B5B"))
+        canvas.setStrokeColor(colors.HexColor(SAGE_COLOR))
+        canvas.setFillColor(colors.HexColor(SAGE_COLOR))
         canvas.setLineWidth(2)
         for current, following in zip(points, points[1:], strict=False):
             canvas.line(current[0], current[1], following[0], following[1])
@@ -486,10 +574,10 @@ class CycleChartExporter:
             if observation.temperature_disturbances:
                 canvas.setFillColor(colors.white)
             else:
-                canvas.setFillColor(colors.HexColor("#526B5B"))
+                canvas.setFillColor(colors.HexColor(SAGE_COLOR))
             canvas.circle(x, y, 4, stroke=1, fill=1)
             day = (observation.observed_on - cycle.start_date).days + 1
-            canvas.setFillColor(colors.HexColor("#26332B"))
+            canvas.setFillColor(colors.HexColor(TEXT_COLOR))
             canvas.setFont(_FONT_NAME, 9)
             canvas.drawCentredString(x, bottom - 16, str(day))
         canvas.setFont(_FONT_NAME, 10)
@@ -503,7 +591,14 @@ class CycleChartExporter:
 
 
 def _temperature_bounds(cycle: Cycle) -> tuple[float, float]:
-    """Perform the temperature bounds operation."""
+    """Perform the temperature bounds operation.
+
+    Args:
+        cycle (Cycle): Cycle whose observations are being processed.
+
+    Returns:
+        tuple[float, float]: Values produced by the operation.
+    """
     values = [
         float(observation.temperature_c)
         for observation in cycle.observations
@@ -513,7 +608,14 @@ def _temperature_bounds(cycle: Cycle) -> tuple[float, float]:
 
 
 def _temperature_value_bounds(values: list[float]) -> tuple[float, float]:
-    """Perform the temperature value bounds operation."""
+    """Perform the temperature value bounds operation.
+
+    Args:
+        values (list[float]): Value used by temperature value bounds.
+
+    Returns:
+        tuple[float, float]: Values produced by the operation.
+    """
     lower = _MIN_TEMP
     upper = _MAX_TEMP
     if values and min(values) < lower:
@@ -530,7 +632,18 @@ def _temperature_y(
     lower_temp: float,
     upper_temp: float,
 ) -> int:
-    """Perform the temperature y operation."""
+    """Perform the temperature y operation.
+
+    Args:
+        temperature (float): Temperature value being positioned on the chart.
+        top (float): Upper vertical coordinate of the chart area.
+        bottom (float): Lower vertical coordinate of the chart area.
+        lower_temp (float): Lower bound of the displayed temperature range.
+        upper_temp (float): Upper bound of the displayed temperature range.
+
+    Returns:
+        int: Value produced by temperature y.
+    """
     clamped = min(upper_temp, max(lower_temp, temperature))
     return int(
         bottom - (clamped - lower_temp) / (upper_temp - lower_temp) * (bottom - top)

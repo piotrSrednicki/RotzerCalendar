@@ -9,7 +9,11 @@ from rotzercalendar.models.preferences import UserPreferences
 
 
 def test_preferences_json_roundtrip() -> None:
-    """Test preferences json roundtrip."""
+    """Test preferences json roundtrip.
+
+    Returns:
+        None: No value is returned.
+    """
     preferences = UserPreferences(
         default_measurement_time=time(7, 15),
         default_temperature_site=TemperatureSite.VAGINA,
@@ -30,13 +34,24 @@ def test_preferences_json_roundtrip() -> None:
     ],
 )
 def test_preferences_reject_invalid_or_unsupported_json(content: str) -> None:
-    """Test preferences reject invalid or unsupported json."""
+    """Test preferences reject invalid or unsupported json.
+
+    Args:
+        content (str): Serialized content to parse or store.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError):
         UserPreferences.from_json(content)
 
 
 def test_preferences_rejects_seconds_and_timezone() -> None:
-    """Test preferences rejects seconds and timezone."""
+    """Test preferences rejects seconds and timezone.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError, match="HH:MM"):
         UserPreferences(default_measurement_time=time(6, 30, 1))
 
@@ -64,7 +79,17 @@ def test_preferences_validate_constructor_types(
     error: type[Exception],
     message: str,
 ) -> None:
-    """Test preferences validate constructor types."""
+    """Test preferences validate constructor types.
+
+    Args:
+        kwargs (dict[str, object]): Constructor fields supplied to the model under
+            test.
+        error (type[Exception]): Exception type expected for this validation case.
+        message (str): Expected portion of the error message.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(error, match=message):
         UserPreferences(**kwargs)  # type: ignore[arg-type]
 
@@ -85,6 +110,13 @@ def test_preferences_validate_constructor_types(
     ],
 )
 def test_preferences_reject_malformed_json_fields(content: str) -> None:
-    """Test preferences reject malformed json fields."""
+    """Test preferences reject malformed json fields.
+
+    Args:
+        content (str): Serialized content to parse or store.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError):
         UserPreferences.from_json(content)

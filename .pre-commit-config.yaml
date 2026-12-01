@@ -17,14 +17,14 @@ repos:
         stages: [pre-commit, pre-push]
       - id: mypy
         name: mypy
-        entry: uv run mypy src
+        entry: uv run mypy --check-untyped-defs src
         language: system
         pass_filenames: false
         always_run: true
         stages: [pre-commit, pre-push]
       - id: pydoclint-flake8
-        name: pydoclint (Flake8 plugin)
-        entry: uv run flake8 --allow-init-docstring=True --style=google --arg-type-hints-in-docstring=True --skip-checking-short-docstrings=False --skip-checking-private-functions=True --check-class-attributes=False --skip-checking-raises=True --select=DOC,D100,D101,D102,D103,D104,D105,D107,D419 src
+        name: pydoclint (project structure)
+        entry: uv run flake8 --exclude=.venv,build,dist,.git,.idea,.flet,.mypy_cache,.pytest_cache,.ruff_cache,__pycache__ --allow-init-docstring=True --style=google --arg-type-hints-in-docstring=True --skip-checking-short-docstrings=False --skip-checking-private-functions=False --ignore-private-args=False --check-class-attributes=True --require-return-section-when-returning-nothing=True --skip-checking-raises=False --select=DOC,D100,D101,D102,D103,D104,D105,D107,D419 .
         language: system
         pass_filenames: false
         always_run: true

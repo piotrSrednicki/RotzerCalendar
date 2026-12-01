@@ -56,10 +56,10 @@ run-pytest-cov:
 	uv run pytest --cov=rotzercalendar --cov-report=term-missing
 
 lint:
-	uv run ruff check . && uv run flake8 --allow-init-docstring=True --style=google --arg-type-hints-in-docstring=True --skip-checking-short-docstrings=False --skip-checking-private-functions=True --check-class-attributes=False --skip-checking-raises=True --select=DOC,D100,D101,D102,D103,D104,D105,D107,D419 src
+	uv run ruff check . && uv run flake8 --exclude=.venv,build,dist,.git,.idea,.flet,.mypy_cache,.pytest_cache,.ruff_cache,__pycache__ --allow-init-docstring=True --style=google --arg-type-hints-in-docstring=True --skip-checking-short-docstrings=False --skip-checking-private-functions=False --ignore-private-args=False --check-class-attributes=True --require-return-section-when-returning-nothing=True --skip-checking-raises=False --select=DOC,D100,D101,D102,D103,D104,D105,D107,D419 .
 
 typecheck:
-	uv run mypy src
+	uv run mypy --check-untyped-defs src
 
 format:
 	uv run ruff format .

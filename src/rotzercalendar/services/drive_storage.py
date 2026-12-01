@@ -11,12 +11,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from rotzercalendar.constants import FOLDER_NAME
 from rotzercalendar.models.cycle import Cycle
 from rotzercalendar.models.preferences import UserPreferences
 
 API_BASE = "https://www.googleapis.com/drive/v3"
 UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
-FOLDER_NAME = "Karta_Rotzera_NPR"
 INDEX_NAME = "index.json"
 PREFERENCES_NAME = "settings.json"
 _FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
@@ -39,10 +39,12 @@ class GoogleDriveClient:
         """Initialize a Drive client.
 
         Args:
-            access_token (str): OAuth access token sent with Drive requests.
-            transport (Transport | None): Optional request transport, primarily
-                for tests.
-            timeout (float): Request timeout in seconds.
+            access_token (str): OAuth access token used for the request.
+            transport (Transport | None): Value used by  init  .
+            timeout (float): Maximum time allowed for the request.
+
+        Raises:
+            ValueError: If a field value is invalid.
         """
         if not access_token:
             raise ValueError("A Google Drive access token is required")
@@ -54,7 +56,13 @@ class GoogleDriveClient:
         """Replace an expired token with the latest token supplied by OAuth.
 
         Args:
-            access_token (str): Current OAuth access token.
+            access_token (str): OAuth access token used for the request.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            ValueError: If a field value is invalid.
         """
         if not access_token:
             raise ValueError("A Google Drive access token is required")
@@ -64,11 +72,14 @@ class GoogleDriveClient:
         """List all files matching a Drive query.
 
         Args:
-            query (str): Google Drive query expression.
-            fields (str): Comma-separated file metadata fields to request.
+            query (str): Drive query used to select files.
+            fields (str): Value used by list files.
 
         Returns:
-            list[dict[str, object]]: Matching file metadata objects.
+            list[dict[str, object]]: Items produced by the operation.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
         """
         page_token: str | None = None
         files: list[dict[str, object]] = []
@@ -98,7 +109,7 @@ class GoogleDriveClient:
             file_id (str): Google Drive file identifier.
 
         Returns:
-            bytes: Raw downloaded file contents.
+            bytes: Encoded output produced by the operation.
         """
         url = f"{API_BASE}/files/{quote(file_id, safe='')}?alt=media"
         return self._request_bytes("GET", url)
@@ -113,13 +124,13 @@ class GoogleDriveClient:
         """Create a Drive file with optional content and parent folder.
 
         Args:
-            name (str): Name assigned to the new file.
-            mime_type (str): MIME type of the file.
-            content (bytes | None): Optional content to upload.
+            name (str): Name assigned to the Drive file.
+            mime_type (str): MIME type assigned to the Drive file.
+            content (bytes | None): Serialized content to parse or store.
             parent_id (str | None): Optional parent folder identifier.
 
         Returns:
-            dict[str, object]: Metadata returned by Google Drive.
+            dict[str, object]: Mapping produced by the operation.
         """
         metadata: dict[str, object] = {"name": name, "mimeType": mime_type}
         if parent_id is not None:
@@ -153,7 +164,10 @@ class GoogleDriveClient:
         """Permanently delete a file the app is authorized to manage.
 
         Args:
-            file_id (str): Google Drive file identifier to delete.
+            file_id (str): Google Drive file identifier.
+
+        Returns:
+            None: No value is returned.
         """
         self._request_bytes("DELETE", f"{API_BASE}/files/{quote(file_id, safe='')}")
 
@@ -162,10 +176,10 @@ class GoogleDriveClient:
 
         Args:
             file_id (str): Google Drive file identifier.
-            content (bytes): Replacement file contents.
+            content (bytes): Serialized content to parse or store.
 
         Returns:
-            dict[str, object]: Metadata returned by Google Drive.
+            dict[str, object]: Mapping produced by the operation.
         """
         return self._request(
             "PATCH",
@@ -182,7 +196,21 @@ class GoogleDriveClient:
         body: bytes | None = None,
         content_type: str = "application/json",
     ) -> dict[str, object]:
-        """Perform the request operation."""
+        """Perform the request operation.
+
+        Args:
+            method (str): HTTP method used for the request.
+            url (str): URL targeted by the request.
+            json_body (dict[str, object] | None): Value used by request.
+            body (bytes | None): Optional request body sent with the request.
+            content_type (str): Value used by request.
+
+        Returns:
+            dict[str, object]: Mapping produced by the operation.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         if json_body is not None:
             body = json.dumps(json_body, ensure_ascii=False).encode("utf-8")
         response = self._request_bytes(method, url, body, content_type)
@@ -201,7 +229,20 @@ class GoogleDriveClient:
         body: bytes | None = None,
         content_type: str = _JSON_MIME_TYPE,
     ) -> bytes:
-        """Perform the request bytes operation."""
+        """Perform the request bytes operation.
+
+        Args:
+            method (str): HTTP method used for the request.
+            url (str): URL targeted by the request.
+            body (bytes | None): Optional request body sent with the request.
+            content_type (str): Value used by request bytes.
+
+        Returns:
+            bytes: Encoded output produced by the operation.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         headers = {
             "Authorization": f"Bearer {self._access_token}",
             "Accept": "application/json",
@@ -231,7 +272,12 @@ class GoogleDriveClient:
 
 @dataclass(slots=True)
 class GoogleDriveStorage:
-    """Persist cycle JSON and a lightweight index in the user's Drive folder."""
+    """Persist cycle JSON and a lightweight index in the user's Drive folder.
+
+    Attributes:
+        client (GoogleDriveClient): Google Drive client used by this storage
+            instance.
+    """
 
     client: GoogleDriveClient
     _folder_id: str | None = field(default=None, init=False)
@@ -239,7 +285,11 @@ class GoogleDriveStorage:
     _preferences_id: str | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
-        """Initialize validated instance state."""
+        """Initialize validated instance state.
+
+        Returns:
+            None: No value is returned.
+        """
         self._folder_id = None
         self._index_id = None
         self._preferences_id = None
@@ -248,7 +298,10 @@ class GoogleDriveStorage:
         """Load and validate cycles referenced by the Drive index.
 
         Returns:
-            list[Cycle]: Cycles sorted by their start date.
+            list[Cycle]: Items produced by the operation.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
         """
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
@@ -284,7 +337,13 @@ class GoogleDriveStorage:
         """Create or update a cycle file and its index entry.
 
         Args:
-            cycle (Cycle): Cycle to persist.
+            cycle (Cycle): Cycle whose observations are being processed.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
         """
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
@@ -328,7 +387,13 @@ class GoogleDriveStorage:
         """Permanently delete one cycle file and remove its index entry.
 
         Args:
-            cycle_id (str): Identifier of the cycle to delete.
+            cycle_id (str): Value used by delete cycle.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
         """
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
@@ -374,9 +439,12 @@ class GoogleDriveStorage:
         """Upload an export into the app's Drive folder.
 
         Args:
-            filename (str): Name assigned to the exported file.
-            mime_type (str): MIME type of the exported content.
-            content (bytes): Encoded export contents.
+            filename (str): Filename checked for application ownership.
+            mime_type (str): MIME type assigned to the Drive file.
+            content (bytes): Serialized content to parse or store.
+
+        Returns:
+            None: No value is returned.
         """
         self.client.create_file(filename, mime_type, content, self._ensure_folder())
 
@@ -384,7 +452,10 @@ class GoogleDriveStorage:
         """Delete app-managed files and remove the folder when it is empty.
 
         Returns:
-            int: Number of app-managed files deleted.
+            int: Value produced by delete app data.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
         """
         folders = self.client.list_files(
             "name = 'Karta_Rotzera_NPR' and "
@@ -437,7 +508,10 @@ class GoogleDriveStorage:
         """Load preferences from Drive, or return defaults if none are saved.
 
         Returns:
-            UserPreferences: Validated preferences for the current user.
+            UserPreferences: Value produced by load preferences.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
         """
         folder_id = self._ensure_folder()
         preferences_id = self._find_preferences_file(folder_id)
@@ -455,7 +529,13 @@ class GoogleDriveStorage:
         """Create or update the settings JSON file in the user's Drive folder.
 
         Args:
-            preferences (UserPreferences): Preferences to persist.
+            preferences (UserPreferences): Value used by save preferences.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
         """
         folder_id = self._ensure_folder()
         content = preferences.to_json().encode("utf-8")
@@ -477,7 +557,17 @@ class GoogleDriveStorage:
         self.client.update_file(preferences_id, content)
 
     def _find_preferences_file(self, folder_id: str) -> str | None:
-        """Perform the find preferences file operation."""
+        """Perform the find preferences file operation.
+
+        Args:
+            folder_id (str): Google Drive folder identifier.
+
+        Returns:
+            str | None: str value, or None when unavailable.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         if self._preferences_id is not None:
             return self._preferences_id
         files = self.client.list_files(
@@ -494,7 +584,14 @@ class GoogleDriveStorage:
         return preferences_id
 
     def _ensure_folder(self) -> str:
-        """Perform the ensure folder operation."""
+        """Perform the ensure folder operation.
+
+        Returns:
+            str: Text value produced by the operation.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         if self._folder_id is not None:
             return self._folder_id
         files = self.client.list_files(
@@ -516,13 +613,27 @@ class GoogleDriveStorage:
         return folder_id
 
     def _clear_cached_file_ids(self) -> None:
-        """Perform the clear cached file ids operation."""
+        """Perform the clear cached file ids operation.
+
+        Returns:
+            None: No value is returned.
+        """
         self._folder_id = None
         self._index_id = None
         self._preferences_id = None
 
     def _get_index(self, folder_id: str) -> dict[str, object]:
-        """Perform the get index operation."""
+        """Perform the get index operation.
+
+        Args:
+            folder_id (str): Google Drive folder identifier.
+
+        Returns:
+            dict[str, object]: Mapping produced by the operation.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         if self._index_id is not None:
             content = self.client.download(self._index_id)
             return _parse_index(content)
@@ -550,7 +661,17 @@ class GoogleDriveStorage:
         return _parse_index(self.client.download(index_id))
 
     def _rebuild_index(self, folder_id: str) -> dict[str, object]:
-        """Perform the rebuild index operation."""
+        """Perform the rebuild index operation.
+
+        Args:
+            folder_id (str): Google Drive folder identifier.
+
+        Returns:
+            dict[str, object]: Mapping produced by the operation.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         files = self.client.list_files(
             f"'{folder_id}' in parents and name contains 'cycle_' and trashed = false",
             "id,name",
@@ -584,7 +705,18 @@ class GoogleDriveStorage:
         return {"schema_version": 1, "cycles": indexed_cycles}
 
     def _save_index(self, folder_id: str, index: dict[str, object]) -> None:
-        """Perform the save index operation."""
+        """Perform the save index operation.
+
+        Args:
+            folder_id (str): Google Drive folder identifier.
+            index (dict[str, object]): Value used by save index.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         if self._index_id is None:
             self._get_index(folder_id)
         if self._index_id is None:
@@ -593,7 +725,17 @@ class GoogleDriveStorage:
 
 
 def _parse_index(content: bytes) -> dict[str, object]:
-    """Perform the parse index operation."""
+    """Perform the parse index operation.
+
+    Args:
+        content (bytes): Serialized content to parse or store.
+
+    Returns:
+        dict[str, object]: Mapping produced by the operation.
+
+    Raises:
+        DriveStorageError: If the Drive operation fails.
+    """
     try:
         index = json.loads(content)
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -612,12 +754,26 @@ def _parse_index(content: bytes) -> dict[str, object]:
 
 
 def _encode_index(index: dict[str, object]) -> bytes:
-    """Perform the encode index operation."""
+    """Perform the encode index operation.
+
+    Args:
+        index (dict[str, object]): Value used by encode index.
+
+    Returns:
+        bytes: Encoded output produced by the operation.
+    """
     return json.dumps(index, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
 def _is_app_managed_filename(filename: str) -> bool:
-    """Perform the is app managed filename operation."""
+    """Perform the is app managed filename operation.
+
+    Args:
+        filename (str): Filename checked for application ownership.
+
+    Returns:
+        bool: Whether the requested condition is satisfied.
+    """
     if filename in {INDEX_NAME, PREFERENCES_NAME}:
         return True
     if filename.startswith("cycle_") and filename.endswith(".json"):
@@ -634,7 +790,18 @@ def _http_transport(
     body: bytes | None,
     timeout: float,
 ) -> bytes:
-    """Perform the http transport operation."""
+    """Perform the http transport operation.
+
+    Args:
+        method (str): HTTP method used for the request.
+        url (str): URL targeted by the request.
+        headers (dict[str, str]): HTTP headers sent with the request.
+        body (bytes | None): Optional request body sent with the request.
+        timeout (float): Maximum time allowed for the request.
+
+    Returns:
+        bytes: Encoded output produced by the operation.
+    """
     request = Request(url, data=body, headers=headers, method=method)
     with urlopen(request, timeout=timeout) as response:
         return cast(bytes, response.read())

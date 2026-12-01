@@ -16,6 +16,28 @@ from flet.auth.providers import GoogleOAuthProvider
 from flet.controls.control_event import Event
 from loguru import logger
 
+from rotzercalendar.constants import (
+    BACKGROUND_COLOR as _BACKGROUND,
+)
+from rotzercalendar.constants import (
+    DEFAULT_OAUTH_REDIRECT_URL,
+    FOLDER_NAME,
+)
+from rotzercalendar.constants import (
+    MAX_COMPARISON_CYCLES as _MAX_COMPARISON_CYCLES,
+)
+from rotzercalendar.constants import (
+    MIN_COMPARISON_CYCLES as _MIN_COMPARISON_CYCLES,
+)
+from rotzercalendar.constants import (
+    SAGE_COLOR as _SAGE,
+)
+from rotzercalendar.constants import (
+    TERRACOTTA_COLOR as _TERRACOTTA,
+)
+from rotzercalendar.constants import (
+    TEXT_COLOR as _TEXT,
+)
 from rotzercalendar.models.cycle import (
     Bleeding,
     CervixConsistency,
@@ -36,22 +58,15 @@ from rotzercalendar.services.android_authorization import (
 from rotzercalendar.services.chart_export import ChartExportError, CycleChartExporter
 from rotzercalendar.services.cycle_workflow import start_cycle, upsert_observation
 from rotzercalendar.services.drive_storage import (
-    FOLDER_NAME,
     DriveStorageError,
     GoogleDriveClient,
     GoogleDriveStorage,
 )
 
-_BACKGROUND = "#F8F6F0"
 _CARD = "#FFFFFF"
-_TEXT = "#26332B"
-_SAGE = "#526B5B"
-_TERRACOTTA = "#C87968"
 _MUTED = "#657268"
 _CARD_BORDER = "#E5E8E1"
 _MAX_CONTENT_WIDTH = 960
-_MIN_COMPARISON_CYCLES = 2
-_MAX_COMPARISON_CYCLES = 3
 
 _BLEEDING_LABELS = {
     Bleeding.NONE: "Brak",
@@ -95,7 +110,29 @@ _SAMPLE_CYCLE_PATH = Path(__file__).resolve().parents[3] / "assets" / "cycle_1.j
 
 @dataclass(slots=True)
 class ObservationFormData:
-    """Values collected by the observation-entry dialog."""
+    """Values collected by the observation-entry dialog.
+
+    Attributes:
+        observed_on (str): Calendar date on which the observation was recorded.
+        temperature (str): Temperature entered for the daily observation.
+        measured_at (str): Local time at which the temperature was measured.
+        site (str | None): Body site selected for the temperature measurement.
+        bleeding (str | None): Bleeding category recorded for the day.
+        sensation (str | None): Cervical-mucus sensation selected for the day.
+        position (str | None): Cervix position selected for the day.
+        consistency (str | None): Cervix consistency selected for the day.
+        opening (str | None): Cervix opening selected for the day.
+        qualities (frozenset[MucusQuality]): Cervical-mucus qualities selected for
+            the day.
+        disturbances (frozenset[TemperatureDisturbance]): Factors that may affect the
+            temperature reading.
+        mucus_peak (bool): Whether the day was marked as the mucus peak.
+        ovulation_pain (bool): Whether ovulation pain was recorded.
+        breast_symptom (bool): Whether breast symptoms were recorded.
+        intercourse (bool): Whether intercourse was recorded.
+        lh_test_positive (bool): Whether an LH test was positive.
+        notes (str): Free-text notes recorded for the cycle or observation.
+    """
 
     observed_on: str
     temperature: str
@@ -117,19 +154,26 @@ class ObservationFormData:
 
 
 def _illustrative_chart_cycle() -> Cycle:
-    """Load the local sample cycle used for the unsigned-in chart preview."""
+    """Load the local sample cycle used for the unsigned-in chart preview.
+
+    Returns:
+        Cycle: Sample cycle loaded for the unsigned-in chart preview.
+    """
     return Cycle.from_json(_SAMPLE_CYCLE_PATH.read_text(encoding="utf-8"))
 
 
 def _google_provider() -> GoogleOAuthProvider | None:
-    """Perform the google provider operation."""
+    """Perform the google provider operation.
+
+    Returns:
+        GoogleOAuthProvider | None: GoogleOAuthProvider value, or None when
+            unavailable.
+    """
     client_id = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
     client_secret = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET")
     if not client_id or not client_secret:
         return None
-    redirect_url = os.getenv(
-        "GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8000/oauth_callback"
-    )
+    redirect_url = os.getenv("GOOGLE_OAUTH_REDIRECT_URL", DEFAULT_OAUTH_REDIRECT_URL)
     return GoogleOAuthProvider(client_id, client_secret, redirect_url)
 
 
@@ -140,7 +184,7 @@ class RotzerCalendarApp:
         """Initialize the application state and configure its Flet page.
 
         Args:
-            page (ft.Page): Flet page used to render the application.
+            page (ft.Page): Flet page configured by the application.
         """
         self.page = page
         self.provider = _google_provider()
@@ -180,7 +224,11 @@ class RotzerCalendarApp:
         self._render()
 
     def _render(self) -> None:
-        """Perform the render operation."""
+        """Perform the render operation.
+
+        Returns:
+            None: No value is returned.
+        """
         self.page.clean()
         if self.storage is None:
             self.page.appbar = None
@@ -233,7 +281,11 @@ class RotzerCalendarApp:
         self.page.update()
 
     def _welcome_view(self) -> ft.Control:
-        """Perform the welcome view operation."""
+        """Perform the welcome view operation.
+
+        Returns:
+            ft.Control: Value produced by welcome view.
+        """
         self.disclaimer_checkbox = ft.Checkbox(
             label=(
                 "Rozumiem, że aplikacja służy do zapisywania obserwacji i nie "
@@ -322,7 +374,11 @@ class RotzerCalendarApp:
         )
 
     def _chart_view(self) -> ft.Control:
-        """Perform the chart view operation."""
+        """Perform the chart view operation.
+
+        Returns:
+            ft.Control: Value produced by chart view.
+        """
         cycle = self._active_cycle()
         if cycle is None:
             try:
@@ -478,7 +534,14 @@ class RotzerCalendarApp:
         return self._scrollable(items)
 
     def _observation_rows(self, cycle: Cycle) -> list[ft.Control]:
-        """Perform the observation rows operation."""
+        """Perform the observation rows operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+
+        Returns:
+            list[ft.Control]: Items produced by the operation.
+        """
         if not cycle.observations:
             return [
                 ft.Text(
@@ -614,7 +677,11 @@ class RotzerCalendarApp:
         ]
 
     def _cycles_view(self) -> ft.Control:
-        """Perform the cycles view operation."""
+        """Perform the cycles view operation.
+
+        Returns:
+            ft.Control: Value produced by cycles view.
+        """
         if not self.cycles:
             return self._empty_state(
                 "Brak historii cykli.",
@@ -733,7 +800,11 @@ class RotzerCalendarApp:
         return self._scrollable(items)
 
     def _comparison_view(self) -> ft.Control:
-        """Perform the comparison view operation."""
+        """Perform the comparison view operation.
+
+        Returns:
+            ft.Control: Value produced by comparison view.
+        """
         if len(self.cycles) < _MIN_COMPARISON_CYCLES:
             return self._empty_state(
                 "Do porównania potrzebujesz co najmniej dwóch cykli.",
@@ -859,19 +930,38 @@ class RotzerCalendarApp:
         return self._scrollable(items)
 
     def _set_comparison_cycle(self, slot: int, cycle_id: str | None) -> None:
-        """Perform the set comparison cycle operation."""
+        """Perform the set comparison cycle operation.
+
+        Args:
+            slot (int): Value used by set comparison cycle.
+            cycle_id (str | None): Value used by set comparison cycle.
+
+        Returns:
+            None: No value is returned.
+        """
         while len(self.comparison_cycle_ids) < _MAX_COMPARISON_CYCLES:
             self.comparison_cycle_ids.append("")
         self.comparison_cycle_ids[slot] = cycle_id or ""
         self._render()
 
     def _set_comparison_alignment(self, alignment: str | None) -> None:
-        """Perform the set comparison alignment operation."""
+        """Perform the set comparison alignment operation.
+
+        Args:
+            alignment (str | None): Alignment used to compare cycle charts.
+
+        Returns:
+            None: No value is returned.
+        """
         self.comparison_alignment = alignment or "cycle_day"
         self._render()
 
     def _settings_view(self) -> ft.Control:
-        """Perform the settings view operation."""
+        """Perform the settings view operation.
+
+        Returns:
+            ft.Control: Value produced by settings view.
+        """
         self.preference_time_input = ft.TextField(
             label="Domyślna godzina pomiaru",
             value=self.preferences.default_measurement_time.strftime("%H:%M"),
@@ -1091,7 +1181,11 @@ class RotzerCalendarApp:
         )
 
     def _drive_status_text(self) -> str:
-        """Perform the drive status text operation."""
+        """Perform the drive status text operation.
+
+        Returns:
+            str: Text value produced by the operation.
+        """
         if self.storage is None:
             return "Google Drive nie jest połączony. Zaloguj się, aby otworzyć dane."
         if self.last_drive_access is None:
@@ -1105,19 +1199,35 @@ class RotzerCalendarApp:
         )
 
     def _mark_drive_access(self) -> None:
-        """Perform the mark drive access operation."""
+        """Perform the mark drive access operation.
+
+        Returns:
+            None: No value is returned.
+        """
         self.last_drive_access = datetime.now().astimezone()
 
     def _confirm_delete_drive_data(self, _: Event[ft.OutlinedButton]) -> None:
-        """Perform the confirm delete drive data operation."""
+        """Perform the confirm delete drive data operation.
+
+        Returns:
+            None: No value is returned.
+        """
         dialog: ft.AlertDialog
 
         def cancel(_: Event[ft.TextButton]) -> None:
-            """Perform the cancel operation."""
+            """Perform the cancel operation.
+
+            Returns:
+                None: No value is returned.
+            """
             self._close_dialog(dialog)
 
         def confirm(_: Event[ft.Button]) -> None:
-            """Perform the confirm operation."""
+            """Perform the confirm operation.
+
+            Returns:
+                None: No value is returned.
+            """
             self.page.run_task(self._delete_drive_data, dialog)
 
         dialog = ft.AlertDialog(
@@ -1142,7 +1252,15 @@ class RotzerCalendarApp:
         self.page.show_dialog(dialog)
 
     async def _delete_drive_data(self, dialog: ft.AlertDialog) -> None:
-        """Perform the delete drive data operation."""
+        """Perform the delete drive data operation.
+
+        Args:
+            dialog (ft.AlertDialog): Dialog associated with the observation
+                operation.
+
+        Returns:
+            None: No value is returned.
+        """
         if self.storage is None:
             self._close_dialog(dialog)
             self._show_message("Połącz się z Google Drive, aby usunąć dane aplikacji.")
@@ -1193,7 +1311,16 @@ class RotzerCalendarApp:
         new_cycle: bool,
         selected_date: date | None,
     ) -> date:
-        """Perform the resolve observation date operation."""
+        """Perform the resolve observation date operation.
+
+        Args:
+            cycle (Cycle | None): Cycle whose observations are being processed.
+            new_cycle (bool): Whether the observation starts a new cycle.
+            selected_date (date | None): Date selected for the observation.
+
+        Returns:
+            date: Value produced by resolve observation date.
+        """
         if selected_date is not None:
             return selected_date
         resolved = date.today()
@@ -1210,7 +1337,16 @@ class RotzerCalendarApp:
         new_cycle: bool = False,
         selected_date: date | None = None,
     ) -> None:
-        """Perform the show observation form operation."""
+        """Perform the show observation form operation.
+
+        Args:
+            cycle (Cycle | None): Cycle whose observations are being processed.
+            new_cycle (bool): Whether the observation starts a new cycle.
+            selected_date (date | None): Date selected for the observation.
+
+        Returns:
+            None: No value is returned.
+        """
         cycle = cycle or self._active_cycle()
         existing: DailyObservation | None = None
         selected_date = self._resolve_observation_date(cycle, new_cycle, selected_date)
@@ -1336,7 +1472,11 @@ class RotzerCalendarApp:
         dialog: ft.AlertDialog
 
         def save_click(_: Event[ft.Button]) -> None:
-            """Perform the save click operation."""
+            """Perform the save click operation.
+
+            Returns:
+                None: No value is returned.
+            """
             form_data = ObservationFormData(
                 observed_on=date_input.value,
                 temperature=temperature_input.value,
@@ -1431,7 +1571,24 @@ class RotzerCalendarApp:
         form: ObservationFormData,
         dialog: ft.AlertDialog,
     ) -> None:
-        """Perform the save observation operation."""
+        """Perform the save observation operation.
+
+        Args:
+            cycle (Cycle | None): Cycle whose observations are being processed.
+            new_cycle (bool): Whether the observation starts a new cycle.
+            existing (DailyObservation | None): Existing observation being edited,
+                if any.
+            form (ObservationFormData): Values submitted by the observation form.
+            dialog (ft.AlertDialog): Dialog associated with the observation
+                operation.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+            ValueError: If a field value is invalid.
+        """
         try:
             observed_on = date.fromisoformat(form.observed_on.strip())
             temperature = (
@@ -1538,7 +1695,14 @@ class RotzerCalendarApp:
             self._show_message(f"Nie zapisano zmian. {error}")
 
     async def _on_login(self, event: Event[ft.Page]) -> None:
-        """Perform the on login operation."""
+        """Perform the on login operation.
+
+        Args:
+            event (Event[ft.Page]): Value used by on login.
+
+        Returns:
+            None: No value is returned.
+        """
         login_event = cast(ft.LoginEvent, event)
         if login_event.error:
             self.loading = False
@@ -1575,7 +1739,14 @@ class RotzerCalendarApp:
             self._render()
 
     async def _save_preferences(self, _: Event[ft.Button]) -> None:
-        """Perform the save preferences operation."""
+        """Perform the save preferences operation.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            ValueError: If a field value is invalid.
+        """
         if self.storage is None:
             self._show_message("Połącz się z Google Drive, aby zapisać ustawienia.")
             return
@@ -1611,7 +1782,11 @@ class RotzerCalendarApp:
             self._show_message(f"Nie zapisano ustawień. {error}")
 
     async def _on_sign_in(self, _: Event[ft.Button]) -> None:
-        """Perform the on sign in operation."""
+        """Perform the on sign in operation.
+
+        Returns:
+            None: No value is returned.
+        """
         if not self.disclaimer_accepted:
             self._show_message("Przed połączeniem konta zaakceptuj informację.")
             return
@@ -1656,22 +1831,41 @@ class RotzerCalendarApp:
             )
 
     def _on_disclaimer_change(self, event: Event[ft.Checkbox]) -> None:
-        """Perform the on disclaimer change operation."""
+        """Perform the on disclaimer change operation.
+
+        Args:
+            event (Event[ft.Checkbox]): Value used by on disclaimer change.
+
+        Returns:
+            None: No value is returned.
+        """
         self.disclaimer_accepted = bool(event.control.value)
 
     async def _on_sign_out(self, _: Event[ft.OutlinedButton]) -> None:
-        """Perform the on sign out operation."""
+        """Perform the on sign out operation.
+
+        Returns:
+            None: No value is returned.
+        """
         self._clear_drive_session()
         if self.page.platform != ft.PagePlatform.ANDROID:
             self.page.logout()
         self._render()
 
     async def _on_logout(self, _: Event[ft.Page]) -> None:
-        """Perform the on logout operation."""
+        """Perform the on logout operation.
+
+        Returns:
+            None: No value is returned.
+        """
         self._clear_drive_session()
 
     def _clear_drive_session(self) -> None:
-        """Perform the clear drive session operation."""
+        """Perform the clear drive session operation.
+
+        Returns:
+            None: No value is returned.
+        """
         self.storage = None
         self.last_drive_access = None
         self.cycles = []
@@ -1679,7 +1873,14 @@ class RotzerCalendarApp:
         self.active_cycle_id = None
 
     async def _initialize_drive_storage(self, access_token: str) -> None:
-        """Perform the initialize drive storage operation."""
+        """Perform the initialize drive storage operation.
+
+        Args:
+            access_token (str): OAuth access token used for the request.
+
+        Returns:
+            None: No value is returned.
+        """
         storage = GoogleDriveStorage(GoogleDriveClient(access_token))
         cycles = await asyncio.to_thread(storage.list_cycles)
         preferences = await asyncio.to_thread(storage.load_preferences)
@@ -1692,7 +1893,14 @@ class RotzerCalendarApp:
         self._mark_drive_access()
 
     async def _refresh_access_token(self) -> None:
-        """Perform the refresh access token operation."""
+        """Perform the refresh access token operation.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            DriveStorageError: If the Drive operation fails.
+        """
         if self.storage is None:
             raise DriveStorageError("Google Drive is not connected.")
         if self.page.platform == ft.PagePlatform.ANDROID:
@@ -1705,18 +1913,36 @@ class RotzerCalendarApp:
         self.storage.client.set_access_token(access_token)
 
     def _on_tab_change(self, event: Event[ft.NavigationBar]) -> None:
-        """Perform the on tab change operation."""
+        """Perform the on tab change operation.
+
+        Args:
+            event (Event[ft.NavigationBar]): Value used by on tab change.
+
+        Returns:
+            None: No value is returned.
+        """
         self.selected_tab = int(event.control.selected_index)
         self._render()
 
     def _select_cycle(self, cycle_id: str) -> None:
-        """Perform the select cycle operation."""
+        """Perform the select cycle operation.
+
+        Args:
+            cycle_id (str): Value used by select cycle.
+
+        Returns:
+            None: No value is returned.
+        """
         self.active_cycle_id = cycle_id
         self.selected_tab = 0
         self._render()
 
     def _active_cycle(self) -> Cycle | None:
-        """Perform the active cycle operation."""
+        """Perform the active cycle operation.
+
+        Returns:
+            Cycle | None: Cycle value, or None when unavailable.
+        """
         if not self.cycles:
             return None
         return next(
@@ -1725,7 +1951,15 @@ class RotzerCalendarApp:
         )
 
     def _chart_image(self, cycle: Cycle, interactive: bool = True) -> ft.Control:
-        """Perform the chart image operation."""
+        """Perform the chart image operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            interactive (bool): Value used by chart image.
+
+        Returns:
+            ft.Control: Value produced by chart image.
+        """
         try:
             chart: ft.Control = ft.Image(
                 src=self.exporter.to_png(cycle),
@@ -1774,7 +2008,14 @@ class RotzerCalendarApp:
         )
 
     def _observation_tiles(self, cycle: Cycle) -> list[ft.Control]:
-        """Perform the observation tiles operation."""
+        """Perform the observation tiles operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+
+        Returns:
+            list[ft.Control]: Items produced by the operation.
+        """
         tiles: list[ft.Control] = []
         for observation in sorted(
             cycle.observations,
@@ -1824,17 +2065,37 @@ class RotzerCalendarApp:
         return tiles
 
     def _edit_day(self, cycle: Cycle, observed_on: date) -> None:
-        """Perform the edit day operation."""
+        """Perform the edit day operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            observed_on (date): Value used by edit day.
+
+        Returns:
+            None: No value is returned.
+        """
         self._show_observation_form(cycle, selected_date=observed_on)
 
     def _confirm_delete_observation(
         self, cycle: Cycle, observation: DailyObservation
     ) -> None:
-        """Perform the confirm delete observation operation."""
+        """Perform the confirm delete observation operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            observation (DailyObservation): Daily observation being processed.
+
+        Returns:
+            None: No value is returned.
+        """
         dialog: ft.AlertDialog
 
         def confirm(_: Event[ft.Button]) -> None:
-            """Perform the confirm operation."""
+            """Perform the confirm operation.
+
+            Returns:
+                None: No value is returned.
+            """
             self.page.run_task(self._delete_observation, cycle, observation, dialog)
 
         dialog = ft.AlertDialog(
@@ -1857,11 +2118,22 @@ class RotzerCalendarApp:
         self.page.show_dialog(dialog)
 
     def _confirm_delete_cycle(self, cycle: Cycle) -> None:
-        """Perform the confirm delete cycle operation."""
+        """Perform the confirm delete cycle operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+
+        Returns:
+            None: No value is returned.
+        """
         dialog: ft.AlertDialog
 
         def confirm(_: Event[ft.Button]) -> None:
-            """Perform the confirm operation."""
+            """Perform the confirm operation.
+
+            Returns:
+                None: No value is returned.
+            """
             self.page.run_task(self._delete_cycle, cycle, dialog)
 
         dialog = ft.AlertDialog(
@@ -1889,7 +2161,17 @@ class RotzerCalendarApp:
         observation: DailyObservation,
         dialog: ft.AlertDialog,
     ) -> None:
-        """Perform the delete observation operation."""
+        """Perform the delete observation operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            observation (DailyObservation): Daily observation being processed.
+            dialog (ft.AlertDialog): Dialog associated with the observation
+                operation.
+
+        Returns:
+            None: No value is returned.
+        """
         if self.storage is None:
             self._close_dialog(dialog)
             self._show_message("Połącz się z Google Drive, aby usunąć wpis.")
@@ -1929,7 +2211,16 @@ class RotzerCalendarApp:
             self._show_message(f"Nie udało się usunąć wpisu. {error}")
 
     async def _delete_cycle(self, cycle: Cycle, dialog: ft.AlertDialog) -> None:
-        """Perform the delete cycle operation."""
+        """Perform the delete cycle operation.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being processed.
+            dialog (ft.AlertDialog): Dialog associated with the observation
+                operation.
+
+        Returns:
+            None: No value is returned.
+        """
         if self.storage is None:
             self._close_dialog(dialog)
             self._show_message("Połącz się z Google Drive, aby usunąć cykl.")
@@ -1967,7 +2258,15 @@ class RotzerCalendarApp:
     async def _reload_cycles_after_delete_failure(
         self, storage: GoogleDriveStorage
     ) -> None:
-        """Perform the reload cycles after delete failure operation."""
+        """Perform the reload cycles after delete failure operation.
+
+        Args:
+            storage (GoogleDriveStorage): Value used by reload cycles after delete
+                failure.
+
+        Returns:
+            None: No value is returned.
+        """
         try:
             await self._refresh_access_token()
             self.cycles = await asyncio.to_thread(storage.list_cycles)
@@ -1982,10 +2281,25 @@ class RotzerCalendarApp:
             self.last_drive_access = None
 
     def _temperature_stepper(self, temperature_input: ft.TextField) -> ft.Row:
-        """Perform the temperature stepper operation."""
+        """Perform the temperature stepper operation.
+
+        Args:
+            temperature_input (ft.TextField): Temperature input control updated by
+                the callback.
+
+        Returns:
+            ft.Row: Value produced by temperature stepper.
+        """
 
         def adjust(delta: Decimal, _: Event[ft.IconButton]) -> None:
-            """Perform the adjust operation."""
+            """Perform the adjust operation.
+
+            Args:
+                delta (Decimal): Value used by adjust.
+
+            Returns:
+                None: No value is returned.
+            """
             del _
             try:
                 current = Decimal(
@@ -2032,7 +2346,17 @@ class RotzerCalendarApp:
         labels: Mapping[EnumType, str],
         default: EnumType | None = None,
     ) -> ft.Dropdown:
-        """Perform the enum dropdown operation."""
+        """Perform the enum dropdown operation.
+
+        Args:
+            label (str): Value used by enum dropdown.
+            labels (Mapping[EnumType, str]): Value used by enum dropdown.
+            default (EnumType | None): Fallback value used when the setting is
+                absent.
+
+        Returns:
+            ft.Dropdown: Value produced by enum dropdown.
+        """
         return ft.Dropdown(
             label=label,
             value=default.value if default else None,
@@ -2043,19 +2367,44 @@ class RotzerCalendarApp:
         )
 
     def _set_export_cycle(self, value: str | None) -> None:
-        """Perform the set export cycle operation."""
+        """Perform the set export cycle operation.
+
+        Args:
+            value (str | None): Value supplied for validation.
+
+        Returns:
+            None: No value is returned.
+        """
         self.export_cycle_id = value or ""
 
     def _set_export_scope(self, value: str | None) -> None:
-        """Perform the set export scope operation."""
+        """Perform the set export scope operation.
+
+        Args:
+            value (str | None): Value supplied for validation.
+
+        Returns:
+            None: No value is returned.
+        """
         self.export_scope = value or "current"
 
     def _set_export_format(self, value: str | None) -> None:
-        """Perform the set export format operation."""
+        """Perform the set export format operation.
+
+        Args:
+            value (str | None): Value supplied for validation.
+
+        Returns:
+            None: No value is returned.
+        """
         self.export_format = value or "pdf"
 
     async def _on_export(self, _: Event[ft.Button]) -> None:
-        """Perform the on export operation."""
+        """Perform the on export operation.
+
+        Returns:
+            None: No value is returned.
+        """
         if self.storage is None:
             self._show_message("Połącz się z Google Drive, aby wyeksportować dane.")
             return
@@ -2106,7 +2455,14 @@ class RotzerCalendarApp:
             self._show_message(f"Nie udało się zapisać eksportu. {error}")
 
     def _scrollable(self, controls: list[ft.Control]) -> ft.Control:
-        """Perform the scrollable operation."""
+        """Perform the scrollable operation.
+
+        Args:
+            controls (list[ft.Control]): Value used by scrollable.
+
+        Returns:
+            ft.Control: Value produced by scrollable.
+        """
         return ft.Container(
             expand=True,
             bgcolor=_BACKGROUND,
@@ -2127,7 +2483,16 @@ class RotzerCalendarApp:
         message: str,
         action: ft.Control | None = None,
     ) -> ft.Control:
-        """Perform the empty state operation."""
+        """Perform the empty state operation.
+
+        Args:
+            title (str): Value used by empty state.
+            message (str): Expected portion of the error message.
+            action (ft.Control | None): Value used by empty state.
+
+        Returns:
+            ft.Control: Value produced by empty state.
+        """
         controls: list[ft.Control] = [
             ft.Icon(ft.Icons.INFO_OUTLINE, size=40, color=_SAGE),
             ft.Text(title, size=20, weight=ft.FontWeight.W_600, color=_TEXT),
@@ -2149,7 +2514,14 @@ class RotzerCalendarApp:
         )
 
     def _card(self, content: ft.Control) -> ft.Control:
-        """Perform the card operation."""
+        """Perform the card operation.
+
+        Args:
+            content (ft.Control): Serialized content to parse or store.
+
+        Returns:
+            ft.Control: Value produced by card.
+        """
         return ft.Card(
             content=ft.Container(content=content, padding=16),
             bgcolor=_CARD,
@@ -2159,7 +2531,14 @@ class RotzerCalendarApp:
         )
 
     def _show_message(self, message: str) -> None:
-        """Perform the show message operation."""
+        """Perform the show message operation.
+
+        Args:
+            message (str): Expected portion of the error message.
+
+        Returns:
+            None: No value is returned.
+        """
         dialog: ft.AlertDialog
         dialog = ft.AlertDialog(
             modal=True,
@@ -2171,7 +2550,15 @@ class RotzerCalendarApp:
         self.page.show_dialog(dialog)
 
     def _close_dialog(self, dialog: ft.AlertDialog) -> None:
-        """Perform the close dialog operation."""
+        """Perform the close dialog operation.
+
+        Args:
+            dialog (ft.AlertDialog): Dialog associated with the observation
+                operation.
+
+        Returns:
+            None: No value is returned.
+        """
         dialog.open = False
         self.page.update()
 
@@ -2180,6 +2567,9 @@ def main(page: ft.Page) -> None:
     """Create the RotzerCalendar application for a Flet page.
 
     Args:
-        page (ft.Page): Flet page on which to create the application.
+        page (ft.Page): Flet page configured by the application.
+
+    Returns:
+        None: No value is returned.
     """
     RotzerCalendarApp(page)

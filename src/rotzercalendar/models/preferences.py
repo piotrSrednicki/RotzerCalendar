@@ -12,13 +12,27 @@ from rotzercalendar.models.cycle import TemperatureSite
 
 @dataclass(frozen=True, slots=True)
 class UserPreferences:
-    """Non-clinical defaults used to prefill observation entry."""
+    """Non-clinical defaults used to prefill observation entry.
+
+    Attributes:
+        default_measurement_time (time): Time prefilled for new measurements.
+        default_temperature_site (TemperatureSite): Body site preselected for new
+            measurements.
+    """
 
     default_measurement_time: time = time(6, 30)
     default_temperature_site: TemperatureSite = TemperatureSite.MOUTH
 
     def __post_init__(self) -> None:
-        """Initialize validated instance state."""
+        """Initialize validated instance state.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            TypeError: If a field has an invalid type.
+            ValueError: If a field value is invalid.
+        """
         if not isinstance(self.default_measurement_time, time):
             raise TypeError("default_measurement_time must be a time")
         if (
@@ -34,7 +48,7 @@ class UserPreferences:
         """Serialize preferences using a versioned JSON representation.
 
         Returns:
-            str: Compact JSON representation of these preferences.
+            str: Text value produced by the operation.
         """
         return json.dumps(
             {
@@ -53,10 +67,13 @@ class UserPreferences:
         """Parse and validate a serialized preferences document.
 
         Args:
-            content (str): JSON settings document to parse.
+            content (str): Serialized content to parse or store.
 
         Returns:
-            Self: Validated preferences represented by the document.
+            Self: Value produced by from json.
+
+        Raises:
+            ValueError: If a field value is invalid.
         """
         try:
             data = json.loads(content)

@@ -20,7 +20,11 @@ from rotzercalendar.models.cycle import (
 
 
 def test_cycle_json_round_trip_preserves_observations() -> None:
-    """Test cycle json round trip preserves observations."""
+    """Test cycle json round trip preserves observations.
+
+    Returns:
+        None: No value is returned.
+    """
     observation = DailyObservation(
         observed_on=date(2025, 1, 2),
         temperature_c=Decimal("36.45"),
@@ -45,7 +49,11 @@ def test_cycle_json_round_trip_preserves_observations() -> None:
 
 
 def test_observation_requires_temperature_context() -> None:
-    """Test observation requires temperature context."""
+    """Test observation requires temperature context.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError, match="measured_at and temperature_site"):
         DailyObservation(
             observed_on=date(2025, 1, 2),
@@ -82,7 +90,16 @@ def test_observation_rejects_invalid_enum_or_optional_field_types(
     value: object,
     message: str,
 ) -> None:
-    """Test observation rejects invalid enum or optional field types."""
+    """Test observation rejects invalid enum or optional field types.
+
+    Args:
+        field_name (str): Name of the field being validated.
+        value (object): Value supplied for validation.
+        message (str): Expected portion of the error message.
+
+    Returns:
+        None: No value is returned.
+    """
     values: dict[str, object] = {"observed_on": date(2025, 1, 2)}
     values[field_name] = value
 
@@ -97,7 +114,14 @@ def test_observation_rejects_invalid_enum_or_optional_field_types(
 def test_observation_rejects_temperature_outside_supported_input(
     temperature: Decimal,
 ) -> None:
-    """Test observation rejects temperature outside supported input."""
+    """Test observation rejects temperature outside supported input.
+
+    Args:
+        temperature (Decimal): Temperature value being positioned on the chart.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError):
         DailyObservation(
             observed_on=date(2025, 1, 2),
@@ -108,7 +132,11 @@ def test_observation_rejects_temperature_outside_supported_input(
 
 
 def test_cycle_rejects_duplicate_observation_dates() -> None:
-    """Test cycle rejects duplicate observation dates."""
+    """Test cycle rejects duplicate observation dates.
+
+    Returns:
+        None: No value is returned.
+    """
     observed_on = date(2025, 1, 2)
     observation = DailyObservation(observed_on=observed_on)
 
@@ -121,7 +149,11 @@ def test_cycle_rejects_duplicate_observation_dates() -> None:
 
 
 def test_cycle_rejects_observation_after_end_date() -> None:
-    """Test cycle rejects observation after end date."""
+    """Test cycle rejects observation after end date.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError, match="after the cycle end"):
         Cycle(
             cycle_id="cycle-1",
@@ -132,13 +164,21 @@ def test_cycle_rejects_observation_after_end_date() -> None:
 
 
 def test_cycle_rejects_unsupported_json_version() -> None:
-    """Test cycle rejects unsupported json version."""
+    """Test cycle rejects unsupported json version.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError, match="unsupported cycle schema version"):
         Cycle.from_json('{"schema_version":2}')
 
 
 def test_cycle_rejects_invalid_json() -> None:
-    """Test cycle rejects invalid json."""
+    """Test cycle rejects invalid json.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError, match="valid JSON"):
         Cycle.from_json("{")
 
@@ -200,7 +240,17 @@ def test_observation_rejects_invalid_field_types_and_values(
     error: type[Exception],
     message: str,
 ) -> None:
-    """Test observation rejects invalid field types and values."""
+    """Test observation rejects invalid field types and values.
+
+    Args:
+        kwargs (dict[str, object]): Constructor fields supplied to the model under
+            test.
+        error (type[Exception]): Exception type expected for this validation case.
+        message (str): Expected portion of the error message.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(error, match=message):
         DailyObservation(**kwargs)  # type: ignore[arg-type]
 
@@ -243,7 +293,17 @@ def test_cycle_rejects_invalid_fields(
     error: type[Exception],
     message: str,
 ) -> None:
-    """Test cycle rejects invalid fields."""
+    """Test cycle rejects invalid fields.
+
+    Args:
+        kwargs (dict[str, object]): Constructor fields supplied to the model under
+            test.
+        error (type[Exception]): Exception type expected for this validation case.
+        message (str): Expected portion of the error message.
+
+    Returns:
+        None: No value is returned.
+    """
     values: dict[str, object] = {
         "cycle_id": "cycle-1",
         "start_date": date(2025, 1, 1),
@@ -286,13 +346,24 @@ def test_cycle_rejects_invalid_fields(
     ],
 )
 def test_cycle_rejects_malformed_serialized_fields(content: str) -> None:
-    """Test cycle rejects malformed serialized fields."""
+    """Test cycle rejects malformed serialized fields.
+
+    Args:
+        content (str): Serialized content to parse or store.
+
+    Returns:
+        None: No value is returned.
+    """
     with pytest.raises(ValueError):
         Cycle.from_json(content)
 
 
 def test_cycle_json_round_trip_preserves_optional_observation_fields() -> None:
-    """Test cycle json round trip preserves optional observation fields."""
+    """Test cycle json round trip preserves optional observation fields.
+
+    Returns:
+        None: No value is returned.
+    """
     observation = DailyObservation(
         observed_on=date(2025, 1, 2),
         temperature_c=Decimal("36.50"),

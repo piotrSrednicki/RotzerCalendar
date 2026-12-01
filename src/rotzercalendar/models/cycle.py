@@ -13,7 +13,15 @@ _MAX_TEMPERATURE_DECIMAL_PLACES = 2
 
 
 class Bleeding(StrEnum):
-    """Observed bleeding category."""
+    """Observed bleeding category.
+
+    Attributes:
+        NONE: No bleeding recorded.
+        SPOTTING: Spotting recorded.
+        LIGHT: Light bleeding recorded.
+        MODERATE: Moderate bleeding recorded.
+        HEAVY: Heavy bleeding recorded.
+    """
 
     NONE = "none"
     SPOTTING = "spotting"
@@ -23,7 +31,13 @@ class Bleeding(StrEnum):
 
 
 class TemperatureSite(StrEnum):
-    """Body site used for a basal-temperature measurement."""
+    """Body site used for a basal-temperature measurement.
+
+    Attributes:
+        MOUTH: Oral temperature measurement site.
+        VAGINA: Vaginal temperature measurement site.
+        RECTUM: Rectal temperature measurement site.
+    """
 
     MOUTH = "mouth"
     VAGINA = "vagina"
@@ -31,7 +45,17 @@ class TemperatureSite(StrEnum):
 
 
 class TemperatureDisturbance(StrEnum):
-    """Reason a temperature reading may be disturbed."""
+    """Reason a temperature reading may be disturbed.
+
+    Attributes:
+        ILLNESS_OR_FEVER: Illness or fever affecting the reading.
+        ALCOHOL: Alcohol affecting the reading.
+        LATE_BEDTIME: Late bedtime affecting the reading.
+        SHORT_OR_INTERRUPTED_SLEEP: Short or interrupted sleep affecting the
+            reading.
+        THERMOMETER_CHANGE: Thermometer change affecting the reading.
+        OTHER: Another factor affecting the reading.
+    """
 
     ILLNESS_OR_FEVER = "illness_or_fever"
     ALCOHOL = "alcohol"
@@ -42,7 +66,14 @@ class TemperatureDisturbance(StrEnum):
 
 
 class MucusSensation(StrEnum):
-    """Observed cervical-mucus sensation."""
+    """Observed cervical-mucus sensation.
+
+    Attributes:
+        DRY: Dry mucus sensation.
+        MOIST: Moist mucus sensation.
+        SLIPPERY_OR_WET: Slippery or wet mucus sensation.
+        CAREFUL_OBSERVATION: Careful mucus observation.
+    """
 
     DRY = "dry"
     MOIST = "moist"
@@ -51,7 +82,18 @@ class MucusSensation(StrEnum):
 
 
 class MucusQuality(StrEnum):
-    """Observed cervical-mucus appearance or quality."""
+    """Observed cervical-mucus appearance or quality.
+
+    Attributes:
+        CLOUDY: Cloudy mucus quality.
+        WHITISH: Whitish mucus quality.
+        YELLOWISH: Yellowish mucus quality.
+        CREAMY: Creamy mucus quality.
+        STICKY_OR_THICK: Sticky or thick mucus quality.
+        CLEAR_OR_GLASSY: Clear or glassy mucus quality.
+        STRETCHY: Stretchy mucus quality.
+        EGG_WHITE_LIKE: Egg-white-like mucus quality.
+    """
 
     CLOUDY = "cloudy"
     WHITISH = "whitish"
@@ -64,7 +106,13 @@ class MucusQuality(StrEnum):
 
 
 class CervixPosition(StrEnum):
-    """Observed cervix position."""
+    """Observed cervix position.
+
+    Attributes:
+        LOW: Low cervix position.
+        MEDIUM: Medium cervix position or consistency.
+        HIGH: High cervix position.
+    """
 
     LOW = "low"
     MEDIUM = "medium"
@@ -72,7 +120,13 @@ class CervixPosition(StrEnum):
 
 
 class CervixConsistency(StrEnum):
-    """Observed cervix consistency."""
+    """Observed cervix consistency.
+
+    Attributes:
+        FIRM: Firm cervix consistency.
+        MEDIUM: Medium cervix position or consistency.
+        SOFT: Soft cervix consistency.
+    """
 
     FIRM = "firm"
     MEDIUM = "medium"
@@ -80,7 +134,13 @@ class CervixConsistency(StrEnum):
 
 
 class CervixOpening(StrEnum):
-    """Observed cervix opening."""
+    """Observed cervix opening.
+
+    Attributes:
+        CLOSED: Closed cervix opening.
+        SLIGHTLY_OPEN: Slightly open cervix opening.
+        OPEN: Open cervix opening.
+    """
 
     CLOSED = "closed"
     SLIGHTLY_OPEN = "slightly_open"
@@ -91,7 +151,17 @@ EnumType = TypeVar("EnumType", bound=StrEnum)
 
 
 def _validate_observation_field_types(observation: DailyObservation) -> None:
-    """Perform the validate observation field types operation."""
+    """Perform the validate observation field types operation.
+
+    Args:
+        observation (DailyObservation): Daily observation being processed.
+
+    Returns:
+        None: No value is returned.
+
+    Raises:
+        TypeError: If a field has an invalid type.
+    """
     if isinstance(observation.observed_on, datetime) or not isinstance(
         observation.observed_on, date
     ):
@@ -129,7 +199,17 @@ def _validate_observation_field_types(observation: DailyObservation) -> None:
 
 
 def _validate_cervix_field_types(observation: DailyObservation) -> None:
-    """Perform the validate cervix field types operation."""
+    """Perform the validate cervix field types operation.
+
+    Args:
+        observation (DailyObservation): Daily observation being processed.
+
+    Returns:
+        None: No value is returned.
+
+    Raises:
+        TypeError: If a field has an invalid type.
+    """
     if observation.cervix_position is not None and not isinstance(
         observation.cervix_position, CervixPosition
     ):
@@ -145,7 +225,17 @@ def _validate_cervix_field_types(observation: DailyObservation) -> None:
 
 
 def _validate_optional_boolean_types(observation: DailyObservation) -> None:
-    """Perform the validate optional boolean types operation."""
+    """Perform the validate optional boolean types operation.
+
+    Args:
+        observation (DailyObservation): Daily observation being processed.
+
+    Returns:
+        None: No value is returned.
+
+    Raises:
+        TypeError: If a field has an invalid type.
+    """
     for field_name, value in (
         ("ovulation_pain", observation.ovulation_pain),
         ("breast_symptom", observation.breast_symptom),
@@ -158,7 +248,34 @@ def _validate_optional_boolean_types(observation: DailyObservation) -> None:
 
 @dataclass(frozen=True, slots=True)
 class DailyObservation:
-    """Observations recorded for one calendar day."""
+    """Observations recorded for one calendar day.
+
+    Attributes:
+        observed_on (date): Calendar date on which the observation was recorded.
+        temperature_c (Decimal | None): Measured basal temperature in degrees
+            Celsius.
+        measured_at (time | None): Local time at which the temperature was measured.
+        temperature_site (TemperatureSite | None): Body site used for the
+            temperature measurement.
+        temperature_disturbances (frozenset[TemperatureDisturbance]): Factors that
+            may affect the temperature reading.
+        bleeding (Bleeding): Bleeding category recorded for the day.
+        mucus_sensation (MucusSensation | None): Cervical-mucus sensation recorded
+            for the day.
+        mucus_qualities (frozenset[MucusQuality]): Cervical-mucus qualities recorded
+            for the day.
+        mucus_peak (bool): Whether the day was marked as the mucus peak.
+        cervix_position (CervixPosition | None): Cervix position recorded for the
+            day.
+        cervix_consistency (CervixConsistency | None): Cervix consistency recorded
+            for the day.
+        cervix_opening (CervixOpening | None): Cervix opening recorded for the day.
+        ovulation_pain (bool | None): Whether ovulation pain was recorded.
+        breast_symptom (bool | None): Whether breast symptoms were recorded.
+        intercourse (bool | None): Whether intercourse was recorded.
+        lh_test_positive (bool | None): Whether an LH test was positive.
+        notes (str): Free-text notes recorded for the cycle or observation.
+    """
 
     observed_on: date
     temperature_c: Decimal | None = None
@@ -181,7 +298,15 @@ class DailyObservation:
     notes: str = ""
 
     def __post_init__(self) -> None:
-        """Initialize validated instance state."""
+        """Initialize validated instance state.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            TypeError: If a field has an invalid type.
+            ValueError: If a field value is invalid.
+        """
         _validate_observation_field_types(self)
         if self.temperature_c is not None:
             if not isinstance(self.temperature_c, Decimal):
@@ -211,7 +336,16 @@ class DailyObservation:
 
 @dataclass(frozen=True, slots=True)
 class Cycle:
-    """A cycle and its date-indexed daily observations."""
+    """A cycle and its date-indexed daily observations.
+
+    Attributes:
+        cycle_id (str): Identifier used to distinguish the cycle.
+        start_date (date): Calendar date on which the cycle began.
+        end_date (date | None): Optional calendar date on which the cycle ended.
+        notes (str): Free-text notes recorded for the cycle or observation.
+        observations (tuple[DailyObservation, ...]): Daily observations recorded for
+            the cycle.
+    """
 
     cycle_id: str
     start_date: date
@@ -220,7 +354,15 @@ class Cycle:
     observations: tuple[DailyObservation, ...] = ()
 
     def __post_init__(self) -> None:
-        """Initialize validated instance state."""
+        """Initialize validated instance state.
+
+        Returns:
+            None: No value is returned.
+
+        Raises:
+            TypeError: If a field has an invalid type.
+            ValueError: If a field value is invalid.
+        """
         if not isinstance(self.cycle_id, str):
             raise TypeError("cycle_id must be a string")
         if not self.cycle_id.strip():
@@ -256,7 +398,7 @@ class Cycle:
         """Serialize this cycle as versioned JSON.
 
         Returns:
-            str: Compact JSON representation of this cycle.
+            str: Text value produced by the operation.
         """
         return json.dumps(
             {
@@ -279,10 +421,13 @@ class Cycle:
         """Deserialize a supported version of a cycle JSON document.
 
         Args:
-            serialized (str): JSON document to parse.
+            serialized (str): Value used by from json.
 
         Returns:
-            Cycle: Validated cycle represented by the document.
+            Cycle: Value produced by from json.
+
+        Raises:
+            ValueError: If a field value is invalid.
         """
         try:
             data = json.loads(serialized)
@@ -310,7 +455,14 @@ class Cycle:
 
 
 def _observation_to_dict(observation: DailyObservation) -> dict[str, object]:
-    """Perform the observation to dict operation."""
+    """Perform the observation to dict operation.
+
+    Args:
+        observation (DailyObservation): Daily observation being processed.
+
+    Returns:
+        dict[str, object]: Mapping produced by the operation.
+    """
     return {
         "observed_on": observation.observed_on.isoformat(),
         "temperature_c": (
@@ -345,7 +497,17 @@ def _observation_to_dict(observation: DailyObservation) -> dict[str, object]:
 
 
 def _observation_from_dict(data: object) -> DailyObservation:
-    """Perform the observation from dict operation."""
+    """Perform the observation from dict operation.
+
+    Args:
+        data (object): Mapping containing the serialized values.
+
+    Returns:
+        DailyObservation: Value produced by observation from dict.
+
+    Raises:
+        ValueError: If a field value is invalid.
+    """
     if not isinstance(data, dict):
         raise ValueError("each observation must be an object")
     temperature = data.get("temperature_c")
@@ -414,12 +576,31 @@ def _observation_from_dict(data: object) -> DailyObservation:
 
 
 def _enum_string(value: StrEnum | None) -> str | None:
-    """Perform the enum string operation."""
+    """Perform the enum string operation.
+
+    Args:
+        value (StrEnum | None): Value supplied for validation.
+
+    Returns:
+        str | None: str value, or None when unavailable.
+    """
     return value.value if value is not None else None
 
 
 def _enum_value(enum_type: type[EnumType], value: object, field_name: str) -> EnumType:
-    """Perform the enum value operation."""
+    """Perform the enum value operation.
+
+    Args:
+        enum_type (type[EnumType]): Enumeration type used to validate the value.
+        value (object): Value supplied for validation.
+        field_name (str): Name of the field being validated.
+
+    Returns:
+        EnumType: Value produced by enum value.
+
+    Raises:
+        ValueError: If a field value is invalid.
+    """
     if not isinstance(value, str):
         raise ValueError(f"{field_name} must be a string")
     try:
@@ -431,21 +612,53 @@ def _enum_value(enum_type: type[EnumType], value: object, field_name: str) -> En
 def _optional_enum(
     enum_type: type[EnumType], value: object, field_name: str
 ) -> EnumType | None:
-    """Perform the optional enum operation."""
+    """Perform the optional enum operation.
+
+    Args:
+        enum_type (type[EnumType]): Enumeration type used to validate the value.
+        value (object): Value supplied for validation.
+        field_name (str): Name of the field being validated.
+
+    Returns:
+        EnumType | None: EnumType value, or None when unavailable.
+    """
     return None if value is None else _enum_value(enum_type, value, field_name)
 
 
 def _enum_set(
     enum_type: type[EnumType], value: object, field_name: str
 ) -> frozenset[EnumType]:
-    """Perform the enum set operation."""
+    """Perform the enum set operation.
+
+    Args:
+        enum_type (type[EnumType]): Enumeration type used to validate the value.
+        value (object): Value supplied for validation.
+        field_name (str): Name of the field being validated.
+
+    Returns:
+        frozenset[EnumType]: Value produced by enum set.
+
+    Raises:
+        ValueError: If a field value is invalid.
+    """
     if not isinstance(value, list):
         raise ValueError(f"{field_name} must be a list")
     return frozenset(_enum_value(enum_type, item, field_name) for item in value)
 
 
 def _parse_date(value: object, field_name: str) -> date:
-    """Perform the parse date operation."""
+    """Perform the parse date operation.
+
+    Args:
+        value (object): Value supplied for validation.
+        field_name (str): Name of the field being validated.
+
+    Returns:
+        date: Value produced by parse date.
+
+    Raises:
+        ValueError: If a field value is invalid.
+    """
     if not isinstance(value, str):
         raise ValueError(f"{field_name} must be an ISO date")
     try:
@@ -455,24 +668,62 @@ def _parse_date(value: object, field_name: str) -> date:
 
 
 def _required_string(data: dict[str, object], key: str) -> str:
-    """Perform the required string operation."""
+    """Perform the required string operation.
+
+    Args:
+        data (dict[str, object]): Mapping containing the serialized values.
+        key (str): Key whose value is being read.
+
+    Returns:
+        str: Text value produced by the operation.
+    """
     return _string_value(data.get(key), key)
 
 
 def _string_value(value: object, field_name: str) -> str:
-    """Perform the string value operation."""
+    """Perform the string value operation.
+
+    Args:
+        value (object): Value supplied for validation.
+        field_name (str): Name of the field being validated.
+
+    Returns:
+        str: Text value produced by the operation.
+
+    Raises:
+        ValueError: If a field value is invalid.
+    """
     if not isinstance(value, str):
         raise ValueError(f"{field_name} must be a string")
     return value
 
 
 def _bool_value(value: object, field_name: str) -> bool:
-    """Perform the bool value operation."""
+    """Perform the bool value operation.
+
+    Args:
+        value (object): Value supplied for validation.
+        field_name (str): Name of the field being validated.
+
+    Returns:
+        bool: Whether the requested condition is satisfied.
+
+    Raises:
+        ValueError: If a field value is invalid.
+    """
     if not isinstance(value, bool):
         raise ValueError(f"{field_name} must be a boolean")
     return value
 
 
 def _optional_bool(value: object, field_name: str) -> bool | None:
-    """Perform the optional bool operation."""
+    """Perform the optional bool operation.
+
+    Args:
+        value (object): Value supplied for validation.
+        field_name (str): Name of the field being validated.
+
+    Returns:
+        bool | None: bool value, or None when unavailable.
+    """
     return None if value is None else _bool_value(value, field_name)

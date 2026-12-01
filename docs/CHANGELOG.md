@@ -4,8 +4,16 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Centralize shared application, comparison, Drive-folder, and UI/chart palette
+  constants in `rotzercalendar.constants`.
+- Enforce Google-style parameter, return, and class-attribute sections through
+  pydoclint for all source and test declarations, including private helpers.
+- Require pydoclint return sections for functions returning `None` and validate
+  raised-exception sections; explicitly check untyped function bodies with mypy.
 - Require Google-style parameter/type and return sections for documented public
   source APIs through pydoclint.
+- Enforce typed Google-style parameter and return sections for all test
+  functions and methods, including private helpers.
 - Document native plugin source tracking and generated build-output ignore rules.
 - Update AGENTS.md for docstring enforcement, strict pytest/mypy configuration,
   native plugin conventions, and port 8000.

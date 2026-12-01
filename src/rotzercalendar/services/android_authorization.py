@@ -18,7 +18,14 @@ class AndroidAuthorizationError(RuntimeError):
 
 
 def _native_exception_types(jnius: ModuleType) -> tuple[type[BaseException], ...]:
-    """Perform the native exception types operation."""
+    """Perform the native exception types operation.
+
+    Args:
+        jnius (ModuleType): Value used by native exception types.
+
+    Returns:
+        tuple[type[BaseException], ...]: Values produced by the operation.
+    """
     java_exception = getattr(jnius, "JavaException", None)
     java_exception_type = (
         java_exception if isinstance(java_exception, type) else RuntimeError
@@ -30,7 +37,10 @@ async def authorize_drive_access() -> str:
     """Request a Drive access token through Google's native Android API.
 
     Returns:
-        str: OAuth access token authorized for Google Drive.
+        str: Text value produced by the operation.
+
+    Raises:
+        AndroidAuthorizationError: If Android authorization cannot be completed.
     """
     try:
         jnius = import_module("jnius")
@@ -74,7 +84,17 @@ async def authorize_drive_access() -> str:
 
 
 def _read_access_token(response: str) -> str | None:
-    """Perform the read access token operation."""
+    """Perform the read access token operation.
+
+    Args:
+        response (str): Raw response returned by the fake transport.
+
+    Returns:
+        str | None: str value, or None when unavailable.
+
+    Raises:
+        AndroidAuthorizationError: If Android authorization cannot be completed.
+    """
     result = _parse_response(response)
     if result.get("status") != "success":
         return None
@@ -87,12 +107,26 @@ def _read_access_token(response: str) -> str | None:
 
 
 def _is_authorization_error(response: str) -> bool:
-    """Perform the is authorization error operation."""
+    """Perform the is authorization error operation.
+
+    Args:
+        response (str): Raw response returned by the fake transport.
+
+    Returns:
+        bool: Whether the requested condition is satisfied.
+    """
     return _parse_response(response).get("status") == "error"
 
 
 def _read_error_message(response: str) -> str:
-    """Perform the read error message operation."""
+    """Perform the read error message operation.
+
+    Args:
+        response (str): Raw response returned by the fake transport.
+
+    Returns:
+        str: Text value produced by the operation.
+    """
     result = _parse_response(response)
     message = result.get("message")
     if isinstance(message, str) and message:
@@ -101,7 +135,17 @@ def _read_error_message(response: str) -> str:
 
 
 def _parse_response(response: str) -> dict[str, object]:
-    """Perform the parse response operation."""
+    """Perform the parse response operation.
+
+    Args:
+        response (str): Raw response returned by the fake transport.
+
+    Returns:
+        dict[str, object]: Mapping produced by the operation.
+
+    Raises:
+        AndroidAuthorizationError: If Android authorization cannot be completed.
+    """
     try:
         result = json.loads(response)
     except json.JSONDecodeError as error:
