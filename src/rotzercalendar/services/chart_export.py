@@ -35,6 +35,7 @@ class ChartExportError(RuntimeError):
 
 
 def _default_font_path() -> Path:
+    """Perform the default font path operation."""
     asset_path = Path("assets/fonts/SansSerif-Regular.ttf")
     candidates = [Path.cwd() / asset_path]
     candidates.extend(
@@ -50,6 +51,7 @@ class CycleChartExporter:
     """Render a cycle's recorded temperatures and observation markers."""
 
     def __init__(self, font_path: Path | None = None) -> None:
+        """Initialize the instance."""
         self._font_path = font_path or _default_font_path()
 
     def to_png(self, cycle: Cycle) -> bytes:
@@ -174,6 +176,7 @@ class CycleChartExporter:
             )
 
         def chart_day(cycle: Cycle, observed_on: date) -> int:
+            """Perform the chart day operation."""
             day = (observed_on - cycle.start_date).days
             return day - offsets[cycle.cycle_id] if alignment == "mucus_peak" else day
 
@@ -245,6 +248,7 @@ class CycleChartExporter:
         font: ImageFont.FreeTypeFont,
         title_font: ImageFont.FreeTypeFont,
     ) -> None:
+        """Perform the draw png operation."""
         draw.text((80, 48), "Karta cyklu", fill="#26332B", font=title_font)
         draw.text(
             (82, 100),
@@ -264,6 +268,7 @@ class CycleChartExporter:
         lower_temp: float,
         upper_temp: float,
     ) -> None:
+        """Perform the draw png grid operation."""
         steps = round((upper_temp - lower_temp) / _TEMP_STEP)
         for step in range(steps + 1):
             temperature = lower_temp + step * _TEMP_STEP
@@ -293,6 +298,7 @@ class CycleChartExporter:
         lower_temp: float,
         upper_temp: float,
     ) -> None:
+        """Perform the draw png points operation."""
         observations = sorted(cycle.observations, key=lambda item: item.observed_on)
         if not observations:
             draw.text(
@@ -345,6 +351,7 @@ class CycleChartExporter:
     def _draw_png_observations(
         self, cycle: Cycle, draw: ImageDraw.ImageDraw, font: ImageFont.FreeTypeFont
     ) -> None:
+        """Perform the draw png observations operation."""
         y = 700
         draw.text((82, y), "Obserwacje", fill="#26332B", font=font)
         lines: list[str] = []
@@ -364,6 +371,7 @@ class CycleChartExporter:
             draw.text((82, y), line[:100], fill="#26332B", font=font)
 
     def _draw_pdf(self, cycle: Cycle, canvas: Canvas) -> None:
+        """Perform the draw pdf operation."""
         page_width, page_height = landscape(A4)
         left, right = 60, page_width - 35
         top, bottom = page_height - 90, 100
@@ -445,6 +453,7 @@ class CycleChartExporter:
 
 
 def _temperature_bounds(cycle: Cycle) -> tuple[float, float]:
+    """Perform the temperature bounds operation."""
     values = [
         float(observation.temperature_c)
         for observation in cycle.observations
@@ -454,6 +463,7 @@ def _temperature_bounds(cycle: Cycle) -> tuple[float, float]:
 
 
 def _temperature_value_bounds(values: list[float]) -> tuple[float, float]:
+    """Perform the temperature value bounds operation."""
     lower = _MIN_TEMP
     upper = _MAX_TEMP
     if values and min(values) < lower:
@@ -470,6 +480,7 @@ def _temperature_y(
     lower_temp: float,
     upper_temp: float,
 ) -> int:
+    """Perform the temperature y operation."""
     clamped = min(upper_temp, max(lower_temp, temperature))
     return int(
         bottom - (clamped - lower_temp) / (upper_temp - lower_temp) * (bottom - top)

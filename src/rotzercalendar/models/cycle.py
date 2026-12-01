@@ -90,6 +90,72 @@ class CervixOpening(StrEnum):
 EnumType = TypeVar("EnumType", bound=StrEnum)
 
 
+def _validate_observation_field_types(observation: DailyObservation) -> None:
+    """Perform the validate observation field types operation."""
+    if isinstance(observation.observed_on, datetime) or not isinstance(
+        observation.observed_on, date
+    ):
+        raise TypeError("observed_on must be a date")
+    if observation.measured_at is not None and not isinstance(
+        observation.measured_at, time
+    ):
+        raise TypeError("measured_at must be a time or None")
+    if observation.temperature_site is not None and not isinstance(
+        observation.temperature_site, TemperatureSite
+    ):
+        raise TypeError("temperature_site must be a TemperatureSite or None")
+    if not isinstance(observation.temperature_disturbances, frozenset) or not all(
+        isinstance(disturbance, TemperatureDisturbance)
+        for disturbance in observation.temperature_disturbances
+    ):
+        raise TypeError(
+            "temperature_disturbances must be a frozenset of "
+            "TemperatureDisturbance values"
+        )
+    if not isinstance(observation.bleeding, Bleeding):
+        raise TypeError("bleeding must be a Bleeding")
+    if observation.mucus_sensation is not None and not isinstance(
+        observation.mucus_sensation, MucusSensation
+    ):
+        raise TypeError("mucus_sensation must be a MucusSensation or None")
+    if not isinstance(observation.mucus_qualities, frozenset) or not all(
+        isinstance(quality, MucusQuality) for quality in observation.mucus_qualities
+    ):
+        raise TypeError("mucus_qualities must be a frozenset of MucusQuality values")
+    if not isinstance(observation.mucus_peak, bool):
+        raise TypeError("mucus_peak must be a boolean")
+    _validate_cervix_field_types(observation)
+    _validate_optional_boolean_types(observation)
+
+
+def _validate_cervix_field_types(observation: DailyObservation) -> None:
+    """Perform the validate cervix field types operation."""
+    if observation.cervix_position is not None and not isinstance(
+        observation.cervix_position, CervixPosition
+    ):
+        raise TypeError("cervix_position must be a CervixPosition or None")
+    if observation.cervix_consistency is not None and not isinstance(
+        observation.cervix_consistency, CervixConsistency
+    ):
+        raise TypeError("cervix_consistency must be a CervixConsistency or None")
+    if observation.cervix_opening is not None and not isinstance(
+        observation.cervix_opening, CervixOpening
+    ):
+        raise TypeError("cervix_opening must be a CervixOpening or None")
+
+
+def _validate_optional_boolean_types(observation: DailyObservation) -> None:
+    """Perform the validate optional boolean types operation."""
+    for field_name, value in (
+        ("ovulation_pain", observation.ovulation_pain),
+        ("breast_symptom", observation.breast_symptom),
+        ("intercourse", observation.intercourse),
+        ("lh_test_positive", observation.lh_test_positive),
+    ):
+        if value is not None and not isinstance(value, bool):
+            raise TypeError(f"{field_name} must be a boolean or None")
+
+
 @dataclass(frozen=True, slots=True)
 class DailyObservation:
     """Observations recorded for one calendar day."""
@@ -115,10 +181,8 @@ class DailyObservation:
     notes: str = ""
 
     def __post_init__(self) -> None:
-        if isinstance(self.observed_on, datetime) or not isinstance(
-            self.observed_on, date
-        ):
-            raise TypeError("observed_on must be a date")
+        """Initialize validated instance state."""
+        _validate_observation_field_types(self)
         if self.temperature_c is not None:
             if not isinstance(self.temperature_c, Decimal):
                 raise TypeError("temperature_c must be a Decimal")
@@ -141,8 +205,6 @@ class DailyObservation:
             raise ValueError(
                 "temperature disturbances require a temperature measurement"
             )
-        if not isinstance(self.mucus_peak, bool):
-            raise TypeError("mucus_peak must be a boolean")
         if not isinstance(self.notes, str):
             raise TypeError("notes must be a string")
 
@@ -158,6 +220,7 @@ class Cycle:
     observations: tuple[DailyObservation, ...] = ()
 
     def __post_init__(self) -> None:
+        """Initialize validated instance state."""
         if not isinstance(self.cycle_id, str):
             raise TypeError("cycle_id must be a string")
         if not self.cycle_id.strip():
@@ -236,6 +299,7 @@ class Cycle:
 
 
 def _observation_to_dict(observation: DailyObservation) -> dict[str, object]:
+    """Perform the observation to dict operation."""
     return {
         "observed_on": observation.observed_on.isoformat(),
         "temperature_c": (
@@ -270,6 +334,7 @@ def _observation_to_dict(observation: DailyObservation) -> dict[str, object]:
 
 
 def _observation_from_dict(data: object) -> DailyObservation:
+    """Perform the observation from dict operation."""
     if not isinstance(data, dict):
         raise ValueError("each observation must be an object")
     temperature = data.get("temperature_c")
@@ -338,10 +403,12 @@ def _observation_from_dict(data: object) -> DailyObservation:
 
 
 def _enum_string(value: StrEnum | None) -> str | None:
+    """Perform the enum string operation."""
     return value.value if value is not None else None
 
 
 def _enum_value(enum_type: type[EnumType], value: object, field_name: str) -> EnumType:
+    """Perform the enum value operation."""
     if not isinstance(value, str):
         raise ValueError(f"{field_name} must be a string")
     try:
@@ -353,18 +420,21 @@ def _enum_value(enum_type: type[EnumType], value: object, field_name: str) -> En
 def _optional_enum(
     enum_type: type[EnumType], value: object, field_name: str
 ) -> EnumType | None:
+    """Perform the optional enum operation."""
     return None if value is None else _enum_value(enum_type, value, field_name)
 
 
 def _enum_set(
     enum_type: type[EnumType], value: object, field_name: str
 ) -> frozenset[EnumType]:
+    """Perform the enum set operation."""
     if not isinstance(value, list):
         raise ValueError(f"{field_name} must be a list")
     return frozenset(_enum_value(enum_type, item, field_name) for item in value)
 
 
 def _parse_date(value: object, field_name: str) -> date:
+    """Perform the parse date operation."""
     if not isinstance(value, str):
         raise ValueError(f"{field_name} must be an ISO date")
     try:
@@ -374,20 +444,24 @@ def _parse_date(value: object, field_name: str) -> date:
 
 
 def _required_string(data: dict[str, object], key: str) -> str:
+    """Perform the required string operation."""
     return _string_value(data.get(key), key)
 
 
 def _string_value(value: object, field_name: str) -> str:
+    """Perform the string value operation."""
     if not isinstance(value, str):
         raise ValueError(f"{field_name} must be a string")
     return value
 
 
 def _bool_value(value: object, field_name: str) -> bool:
+    """Perform the bool value operation."""
     if not isinstance(value, bool):
         raise ValueError(f"{field_name} must be a boolean")
     return value
 
 
 def _optional_bool(value: object, field_name: str) -> bool | None:
+    """Perform the optional bool operation."""
     return None if value is None else _bool_value(value, field_name)

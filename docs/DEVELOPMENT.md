@@ -47,15 +47,15 @@ scope. For local desktop development only, Flet's Google OAuth provider can be
 configured in a root `.env` file. Copy `.env.example` to `.env`, enter the
 OAuth client ID and secret for a Google Cloud **Web application** OAuth client,
 then run `make run`. The app loads `.env` automatically; do not commit it.
-Register `http://localhost:8550/oauth_callback` as an authorized redirect URI
+Register `http://localhost:8000/oauth_callback` as an authorized redirect URI
 for that client. `GOOGLE_OAUTH_REDIRECT_URL` is optional and defaults to that
 same URI. On desktop, Google authorization opens in the system browser and
 returns to the running Flet app. If startup fails, the app dialog includes the
 underlying error details.
 
 OAuth requires Flet's web-server transport. The project's `make run` entry point
-starts a browser app on port `8550`; the fixed port is required to match the
-registered OAuth redirect URI. Do not remove `--web` or `--port 8550` from the
+starts a browser app on port `8000`; the fixed port is required to match the
+registered OAuth redirect URI. Do not remove `--web` or `--port 8000` from the
 Make target, or switch the app to the native desktop `FLET_APP` view, whose
 local connection does not implement OAuth callbacks.
 
@@ -119,7 +119,12 @@ environment.
 - Use Python 3.12 or newer and manage dependencies with `uv`.
 - Keep application code under `src/rotzercalendar/` and pytest tests under
   `tests/`.
-- Use type annotations for new functions and APIs.
+- Add Google-style docstrings to every module, class, function, method, and test
+  declaration. Ruff D rules and pydoclint/Flake8 enforce this in Git hooks.
+- Use type annotations for new functions and APIs. Strict mypy configuration is
+  in `pyproject.toml`.
 - Use Loguru (`loguru.logger`) for application logging when needed.
 - Run `make static-analysis` before pushing.
-- Update `CHANGELOG.md` under `[Unreleased]` with each project change.
+- Keep native plugin source under `native/` tracked; generated Gradle and build
+  outputs are ignored.
+- Update `docs/CHANGELOG.md` under `[Unreleased]` with each project change.

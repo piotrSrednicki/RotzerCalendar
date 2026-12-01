@@ -48,6 +48,8 @@ _TEXT = "#26332B"
 _SAGE = "#526B5B"
 _TERRACOTTA = "#C87968"
 _MUTED = "#657268"
+_CARD_BORDER = "#E5E8E1"
+_MAX_CONTENT_WIDTH = 960
 _MIN_COMPARISON_CYCLES = 2
 _MAX_COMPARISON_CYCLES = 3
 
@@ -120,12 +122,13 @@ def _illustrative_chart_cycle() -> Cycle:
 
 
 def _google_provider() -> GoogleOAuthProvider | None:
+    """Perform the google provider operation."""
     client_id = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
     client_secret = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET")
     if not client_id or not client_secret:
         return None
     redirect_url = os.getenv(
-        "GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8550/oauth_callback"
+        "GOOGLE_OAUTH_REDIRECT_URL", "http://localhost:8000/oauth_callback"
     )
     return GoogleOAuthProvider(client_id, client_secret, redirect_url)
 
@@ -134,6 +137,7 @@ class RotzerCalendarApp:
     """App-level state and view handlers; clinical rule calculations are absent."""
 
     def __init__(self, page: ft.Page) -> None:
+        """Initialize the instance."""
         self.page = page
         self.provider = _google_provider()
         self.storage: GoogleDriveStorage | None = None
@@ -172,6 +176,7 @@ class RotzerCalendarApp:
         self._render()
 
     def _render(self) -> None:
+        """Perform the render operation."""
         self.page.clean()
         if self.storage is None:
             self.page.appbar = None
@@ -181,8 +186,15 @@ class RotzerCalendarApp:
             return
 
         self.page.appbar = ft.AppBar(
-            title=ft.Text("RotzerCalendar", color=_TEXT, weight=ft.FontWeight.W_600),
+            title=ft.Text(
+                "RotzerCalendar",
+                color=_TEXT,
+                weight=ft.FontWeight.W_600,
+                size=19,
+            ),
             bgcolor=_BACKGROUND,
+            elevation=0,
+            center_title=False,
             actions=[
                 ft.IconButton(
                     icon=ft.Icons.CLOUD_DONE,
@@ -217,6 +229,7 @@ class RotzerCalendarApp:
         self.page.update()
 
     def _welcome_view(self) -> ft.Control:
+        """Perform the welcome view operation."""
         self.disclaimer_checkbox = ft.Checkbox(
             label=(
                 "Rozumiem, że aplikacja służy do zapisywania obserwacji i nie "
@@ -227,7 +240,7 @@ class RotzerCalendarApp:
         )
         title = ft.Text(
             "Twoje obserwacje, w jednym miejscu",
-            size=28,
+            size=30,
             weight=ft.FontWeight.W_600,
             color=_TEXT,
         )
@@ -236,6 +249,7 @@ class RotzerCalendarApp:
             icon=ft.Icons.CLOUD_DONE,
             on_click=self._on_sign_in,
             disabled=self.loading,
+            width=380,
         )
         if self.page.platform == ft.PagePlatform.ANDROID:
             setup_message = (
@@ -256,7 +270,8 @@ class RotzerCalendarApp:
         return ft.Container(
             expand=True,
             bgcolor=_BACKGROUND,
-            padding=24,
+            padding=32,
+            alignment=ft.Alignment.CENTER,
             content=ft.Column(
                 [
                     ft.Container(height=24),
@@ -303,6 +318,7 @@ class RotzerCalendarApp:
         )
 
     def _chart_view(self) -> ft.Control:
+        """Perform the chart view operation."""
         cycle = self._active_cycle()
         if cycle is None:
             try:
@@ -458,6 +474,7 @@ class RotzerCalendarApp:
         return self._scrollable(items)
 
     def _observation_rows(self, cycle: Cycle) -> list[ft.Control]:
+        """Perform the observation rows operation."""
         if not cycle.observations:
             return [
                 ft.Text(
@@ -593,6 +610,7 @@ class RotzerCalendarApp:
         ]
 
     def _cycles_view(self) -> ft.Control:
+        """Perform the cycles view operation."""
         if not self.cycles:
             return self._empty_state(
                 "Brak historii cykli.",
@@ -711,6 +729,7 @@ class RotzerCalendarApp:
         return self._scrollable(items)
 
     def _comparison_view(self) -> ft.Control:
+        """Perform the comparison view operation."""
         if len(self.cycles) < _MIN_COMPARISON_CYCLES:
             return self._empty_state(
                 "Do porównania potrzebujesz co najmniej dwóch cykli.",
@@ -836,16 +855,19 @@ class RotzerCalendarApp:
         return self._scrollable(items)
 
     def _set_comparison_cycle(self, slot: int, cycle_id: str | None) -> None:
+        """Perform the set comparison cycle operation."""
         while len(self.comparison_cycle_ids) < _MAX_COMPARISON_CYCLES:
             self.comparison_cycle_ids.append("")
         self.comparison_cycle_ids[slot] = cycle_id or ""
         self._render()
 
     def _set_comparison_alignment(self, alignment: str | None) -> None:
+        """Perform the set comparison alignment operation."""
         self.comparison_alignment = alignment or "cycle_day"
         self._render()
 
     def _settings_view(self) -> ft.Control:
+        """Perform the settings view operation."""
         self.preference_time_input = ft.TextField(
             label="Domyślna godzina pomiaru",
             value=self.preferences.default_measurement_time.strftime("%H:%M"),
@@ -1065,6 +1087,7 @@ class RotzerCalendarApp:
         )
 
     def _drive_status_text(self) -> str:
+        """Perform the drive status text operation."""
         if self.storage is None:
             return "Google Drive nie jest połączony. Zaloguj się, aby otworzyć dane."
         if self.last_drive_access is None:
@@ -1078,15 +1101,19 @@ class RotzerCalendarApp:
         )
 
     def _mark_drive_access(self) -> None:
+        """Perform the mark drive access operation."""
         self.last_drive_access = datetime.now().astimezone()
 
     def _confirm_delete_drive_data(self, _: Event[ft.OutlinedButton]) -> None:
+        """Perform the confirm delete drive data operation."""
         dialog: ft.AlertDialog
 
         def cancel(_: Event[ft.TextButton]) -> None:
+            """Perform the cancel operation."""
             self._close_dialog(dialog)
 
         def confirm(_: Event[ft.Button]) -> None:
+            """Perform the confirm operation."""
             self.page.run_task(self._delete_drive_data, dialog)
 
         dialog = ft.AlertDialog(
@@ -1111,6 +1138,7 @@ class RotzerCalendarApp:
         self.page.show_dialog(dialog)
 
     async def _delete_drive_data(self, dialog: ft.AlertDialog) -> None:
+        """Perform the delete drive data operation."""
         if self.storage is None:
             self._close_dialog(dialog)
             self._show_message("Połącz się z Google Drive, aby usunąć dane aplikacji.")
@@ -1155,22 +1183,33 @@ class RotzerCalendarApp:
             self._render()
             self._show_message(f"Nie udało się dokończyć usuwania danych. {error}")
 
+    def _resolve_observation_date(
+        self,
+        cycle: Cycle | None,
+        new_cycle: bool,
+        selected_date: date | None,
+    ) -> date:
+        """Perform the resolve observation date operation."""
+        if selected_date is not None:
+            return selected_date
+        resolved = date.today()
+        if cycle is not None and not new_cycle:
+            resolved = max(
+                (item.observed_on for item in cycle.observations),
+                default=resolved,
+            )
+        return resolved
+
     def _show_observation_form(
         self,
         cycle: Cycle | None = None,
         new_cycle: bool = False,
         selected_date: date | None = None,
     ) -> None:
+        """Perform the show observation form operation."""
         cycle = cycle or self._active_cycle()
         existing: DailyObservation | None = None
-        choose_latest = selected_date is None
-        if selected_date is None:
-            selected_date = date.today()
-        if choose_latest and cycle is not None and not new_cycle:
-            selected_date = max(
-                (item.observed_on for item in cycle.observations),
-                default=selected_date,
-            )
+        selected_date = self._resolve_observation_date(cycle, new_cycle, selected_date)
         date_input = ft.TextField(
             label="Data (RRRR-MM-DD)",
             value=selected_date.isoformat(),
@@ -1179,7 +1218,10 @@ class RotzerCalendarApp:
         temperature_input = ft.TextField(
             label="Temperatura °C (35,50–40,00)",
             keyboard_type=ft.KeyboardType.NUMBER,
+            text_align=ft.TextAlign.CENTER,
+            expand=True,
         )
+        temperature_stepper = self._temperature_stepper(temperature_input)
         time_input = ft.TextField(
             label="Godzina pomiaru (GG:MM)",
             value=self.preferences.default_measurement_time.strftime("%H:%M"),
@@ -1290,6 +1332,7 @@ class RotzerCalendarApp:
         dialog: ft.AlertDialog
 
         def save_click(_: Event[ft.Button]) -> None:
+            """Perform the save click operation."""
             form_data = ObservationFormData(
                 observed_on=date_input.value,
                 temperature=temperature_input.value,
@@ -1336,7 +1379,7 @@ class RotzerCalendarApp:
                             weight=ft.FontWeight.W_600,
                             color=_TEXT,
                         ),
-                        temperature_input,
+                        temperature_stepper,
                         time_input,
                         site_dropdown,
                         ft.Text(
@@ -1384,6 +1427,7 @@ class RotzerCalendarApp:
         form: ObservationFormData,
         dialog: ft.AlertDialog,
     ) -> None:
+        """Perform the save observation operation."""
         try:
             observed_on = date.fromisoformat(form.observed_on.strip())
             temperature = (
@@ -1490,6 +1534,7 @@ class RotzerCalendarApp:
             self._show_message(f"Nie zapisano zmian. {error}")
 
     async def _on_login(self, event: Event[ft.Page]) -> None:
+        """Perform the on login operation."""
         login_event = cast(ft.LoginEvent, event)
         if login_event.error:
             self.loading = False
@@ -1526,6 +1571,7 @@ class RotzerCalendarApp:
             self._render()
 
     async def _save_preferences(self, _: Event[ft.Button]) -> None:
+        """Perform the save preferences operation."""
         if self.storage is None:
             self._show_message("Połącz się z Google Drive, aby zapisać ustawienia.")
             return
@@ -1561,6 +1607,7 @@ class RotzerCalendarApp:
             self._show_message(f"Nie zapisano ustawień. {error}")
 
     async def _on_sign_in(self, _: Event[ft.Button]) -> None:
+        """Perform the on sign in operation."""
         if not self.disclaimer_accepted:
             self._show_message("Przed połączeniem konta zaakceptuj informację.")
             return
@@ -1605,18 +1652,22 @@ class RotzerCalendarApp:
             )
 
     def _on_disclaimer_change(self, event: Event[ft.Checkbox]) -> None:
+        """Perform the on disclaimer change operation."""
         self.disclaimer_accepted = bool(event.control.value)
 
     async def _on_sign_out(self, _: Event[ft.OutlinedButton]) -> None:
+        """Perform the on sign out operation."""
         self._clear_drive_session()
         if self.page.platform != ft.PagePlatform.ANDROID:
             self.page.logout()
         self._render()
 
     async def _on_logout(self, _: Event[ft.Page]) -> None:
+        """Perform the on logout operation."""
         self._clear_drive_session()
 
     def _clear_drive_session(self) -> None:
+        """Perform the clear drive session operation."""
         self.storage = None
         self.last_drive_access = None
         self.cycles = []
@@ -1624,6 +1675,7 @@ class RotzerCalendarApp:
         self.active_cycle_id = None
 
     async def _initialize_drive_storage(self, access_token: str) -> None:
+        """Perform the initialize drive storage operation."""
         storage = GoogleDriveStorage(GoogleDriveClient(access_token))
         cycles = await asyncio.to_thread(storage.list_cycles)
         preferences = await asyncio.to_thread(storage.load_preferences)
@@ -1636,6 +1688,7 @@ class RotzerCalendarApp:
         self._mark_drive_access()
 
     async def _refresh_access_token(self) -> None:
+        """Perform the refresh access token operation."""
         if self.storage is None:
             raise DriveStorageError("Google Drive is not connected.")
         if self.page.platform == ft.PagePlatform.ANDROID:
@@ -1648,15 +1701,18 @@ class RotzerCalendarApp:
         self.storage.client.set_access_token(access_token)
 
     def _on_tab_change(self, event: Event[ft.NavigationBar]) -> None:
+        """Perform the on tab change operation."""
         self.selected_tab = int(event.control.selected_index)
         self._render()
 
     def _select_cycle(self, cycle_id: str) -> None:
+        """Perform the select cycle operation."""
         self.active_cycle_id = cycle_id
         self.selected_tab = 0
         self._render()
 
     def _active_cycle(self) -> Cycle | None:
+        """Perform the active cycle operation."""
         if not self.cycles:
             return None
         return next(
@@ -1665,6 +1721,7 @@ class RotzerCalendarApp:
         )
 
     def _chart_image(self, cycle: Cycle, interactive: bool = True) -> ft.Control:
+        """Perform the chart image operation."""
         try:
             chart: ft.Control = ft.Image(
                 src=self.exporter.to_png(cycle),
@@ -1713,6 +1770,7 @@ class RotzerCalendarApp:
         )
 
     def _observation_tiles(self, cycle: Cycle) -> list[ft.Control]:
+        """Perform the observation tiles operation."""
         tiles: list[ft.Control] = []
         for observation in sorted(
             cycle.observations,
@@ -1762,14 +1820,17 @@ class RotzerCalendarApp:
         return tiles
 
     def _edit_day(self, cycle: Cycle, observed_on: date) -> None:
+        """Perform the edit day operation."""
         self._show_observation_form(cycle, selected_date=observed_on)
 
     def _confirm_delete_observation(
         self, cycle: Cycle, observation: DailyObservation
     ) -> None:
+        """Perform the confirm delete observation operation."""
         dialog: ft.AlertDialog
 
         def confirm(_: Event[ft.Button]) -> None:
+            """Perform the confirm operation."""
             self.page.run_task(self._delete_observation, cycle, observation, dialog)
 
         dialog = ft.AlertDialog(
@@ -1792,9 +1853,11 @@ class RotzerCalendarApp:
         self.page.show_dialog(dialog)
 
     def _confirm_delete_cycle(self, cycle: Cycle) -> None:
+        """Perform the confirm delete cycle operation."""
         dialog: ft.AlertDialog
 
         def confirm(_: Event[ft.Button]) -> None:
+            """Perform the confirm operation."""
             self.page.run_task(self._delete_cycle, cycle, dialog)
 
         dialog = ft.AlertDialog(
@@ -1822,6 +1885,7 @@ class RotzerCalendarApp:
         observation: DailyObservation,
         dialog: ft.AlertDialog,
     ) -> None:
+        """Perform the delete observation operation."""
         if self.storage is None:
             self._close_dialog(dialog)
             self._show_message("Połącz się z Google Drive, aby usunąć wpis.")
@@ -1861,6 +1925,7 @@ class RotzerCalendarApp:
             self._show_message(f"Nie udało się usunąć wpisu. {error}")
 
     async def _delete_cycle(self, cycle: Cycle, dialog: ft.AlertDialog) -> None:
+        """Perform the delete cycle operation."""
         if self.storage is None:
             self._close_dialog(dialog)
             self._show_message("Połącz się z Google Drive, aby usunąć cykl.")
@@ -1898,6 +1963,7 @@ class RotzerCalendarApp:
     async def _reload_cycles_after_delete_failure(
         self, storage: GoogleDriveStorage
     ) -> None:
+        """Perform the reload cycles after delete failure operation."""
         try:
             await self._refresh_access_token()
             self.cycles = await asyncio.to_thread(storage.list_cycles)
@@ -1911,12 +1977,58 @@ class RotzerCalendarApp:
             self.active_cycle_id = None
             self.last_drive_access = None
 
+    def _temperature_stepper(self, temperature_input: ft.TextField) -> ft.Row:
+        """Perform the temperature stepper operation."""
+
+        def adjust(delta: Decimal, _: Event[ft.IconButton]) -> None:
+            """Perform the adjust operation."""
+            del _
+            try:
+                current = Decimal(
+                    (temperature_input.value or "").strip().replace(",", ".")
+                )
+            except InvalidOperation:
+                current = Decimal("36.50")
+            adjusted = min(
+                Decimal("40.00"),
+                max(Decimal("35.50"), current + delta),
+            )
+            temperature_input.value = f"{adjusted:.2f}".replace(".", ",")
+            temperature_input.update()
+
+        return ft.Row(
+            [
+                ft.IconButton(
+                    icon=ft.Icons.REMOVE,
+                    tooltip="Odejmij 0,05 °C",
+                    on_click=lambda event: adjust(Decimal("-0.05"), event),
+                    style=ft.ButtonStyle(
+                        bgcolor="#E7ECE6",
+                        color=_SAGE,
+                    ),
+                ),
+                temperature_input,
+                ft.IconButton(
+                    icon=ft.Icons.ADD,
+                    tooltip="Dodaj 0,05 °C",
+                    on_click=lambda event: adjust(Decimal("0.05"), event),
+                    style=ft.ButtonStyle(
+                        bgcolor="#E7ECE6",
+                        color=_SAGE,
+                    ),
+                ),
+            ],
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+
     def _enum_dropdown(
         self,
         label: str,
         labels: Mapping[EnumType, str],
         default: EnumType | None = None,
     ) -> ft.Dropdown:
+        """Perform the enum dropdown operation."""
         return ft.Dropdown(
             label=label,
             value=default.value if default else None,
@@ -1927,15 +2039,19 @@ class RotzerCalendarApp:
         )
 
     def _set_export_cycle(self, value: str | None) -> None:
+        """Perform the set export cycle operation."""
         self.export_cycle_id = value or ""
 
     def _set_export_scope(self, value: str | None) -> None:
+        """Perform the set export scope operation."""
         self.export_scope = value or "current"
 
     def _set_export_format(self, value: str | None) -> None:
+        """Perform the set export format operation."""
         self.export_format = value or "pdf"
 
     async def _on_export(self, _: Event[ft.Button]) -> None:
+        """Perform the on export operation."""
         if self.storage is None:
             self._show_message("Połącz się z Google Drive, aby wyeksportować dane.")
             return
@@ -1986,15 +2102,18 @@ class RotzerCalendarApp:
             self._show_message(f"Nie udało się zapisać eksportu. {error}")
 
     def _scrollable(self, controls: list[ft.Control]) -> ft.Control:
+        """Perform the scrollable operation."""
         return ft.Container(
             expand=True,
             bgcolor=_BACKGROUND,
-            padding=20,
+            padding=24,
+            alignment=ft.Alignment.TOP_CENTER,
             content=ft.Column(
                 controls,
                 scroll=ft.ScrollMode.AUTO,
                 spacing=16,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                width=_MAX_CONTENT_WIDTH,
             ),
         )
 
@@ -2004,6 +2123,7 @@ class RotzerCalendarApp:
         message: str,
         action: ft.Control | None = None,
     ) -> ft.Control:
+        """Perform the empty state operation."""
         controls: list[ft.Control] = [
             ft.Icon(ft.Icons.INFO_OUTLINE, size=40, color=_SAGE),
             ft.Text(title, size=20, weight=ft.FontWeight.W_600, color=_TEXT),
@@ -2025,13 +2145,17 @@ class RotzerCalendarApp:
         )
 
     def _card(self, content: ft.Control) -> ft.Control:
+        """Perform the card operation."""
         return ft.Card(
             content=ft.Container(content=content, padding=16),
             bgcolor=_CARD,
-            elevation=1,
+            elevation=0,
+            shadow_color=_CARD_BORDER,
+            shape=ft.RoundedRectangleBorder(radius=16),
         )
 
     def _show_message(self, message: str) -> None:
+        """Perform the show message operation."""
         dialog: ft.AlertDialog
         dialog = ft.AlertDialog(
             modal=True,
@@ -2043,6 +2167,7 @@ class RotzerCalendarApp:
         self.page.show_dialog(dialog)
 
     def _close_dialog(self, dialog: ft.AlertDialog) -> None:
+        """Perform the close dialog operation."""
         dialog.open = False
         self.page.update()
 

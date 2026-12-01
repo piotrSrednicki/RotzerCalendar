@@ -47,13 +47,22 @@ install-pre-commit:
 	uv run pre-commit install --hook-type pre-push
 
 run:
-	uv run flet run --web --port 8550 main.py
+	uv run flet run --web --port 8000 main.py
 
 run-tests:
 	uv run pytest
 
 run-pytest-cov:
 	uv run pytest --cov=rotzercalendar --cov-report=term-missing
+
+lint:
+	uv run ruff check . && uv run flake8 --allow-init-docstring=True --select=DOC,D100,D101,D102,D103,D104,D105,D107,D419 src tests
+
+typecheck:
+	uv run mypy src
+
+format:
+	uv run ruff format .
 
 static-analysis:
 	uv run pre-commit run --hook-stage pre-push --all-files

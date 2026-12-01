@@ -4,6 +4,11 @@
 
 - **Component style:** Use Material 3 components with the light theme only. Do not provide a dark theme or theme selector.
 - **Calm and readable:** Use a warm, paper-inspired surface with clear hierarchy, generous spacing, and rounded cards. The interface should feel supportive and clinical without looking like a medical diagnostic tool.
+- **Content framing:** Keep primary content within a readable centered width on wide
+  screens, while preserving edge-to-edge scrolling on compact devices.
+- **Soft elevation:** Cards use subtle, low-contrast elevation and a 16-pixel
+  rounded shape. Primary actions use filled sage styling; destructive actions use
+  terracotta only with explicit confirmation.
 - **Accessible color:** Use warm cream (`#F8F6F0`) for page backgrounds, white (`#FFFFFF`) for cards, dark green-gray (`#26332B`) for primary text, and sage (`#526B5B`) for primary actions and temperature data. Use terracotta (`#C87968`) for bleeding and muted blue (`#6F9CAB`) for mucus. Pair color with text, icons, line styles, or markers; never encode meaning with color alone.
 - **Consistent typography:** Use the app's single sans-serif font for all text. Reserve larger, heavier type for page titles and primary measurements; use compact uppercase labels for section context.
 - **One theme:** The light theme is the only theme. Do not show a theme selector.

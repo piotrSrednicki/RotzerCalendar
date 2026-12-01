@@ -14,6 +14,19 @@ def upsert_observation(
     replacing_date: DailyObservation | None = None,
 ) -> Cycle:
     """Create or edit one daily entry without losing other observations."""
+    if replacing_date is not None:
+        saved_dates = {item.observed_on for item in cycle.observations}
+        if replacing_date.observed_on not in saved_dates:
+            raise ValueError("The observation to replace was not found in the cycle.")
+        target_dates = {
+            item.observed_on
+            for item in cycle.observations
+            if item.observed_on != replacing_date.observed_on
+        }
+        if observation.observed_on in target_dates:
+            raise ValueError(
+                "An observation already exists on the selected replacement date."
+            )
     excluded_dates = {observation.observed_on}
     if replacing_date is not None:
         excluded_dates.add(replacing_date.observed_on)

@@ -18,6 +18,7 @@ class UserPreferences:
     default_temperature_site: TemperatureSite = TemperatureSite.MOUTH
 
     def __post_init__(self) -> None:
+        """Initialize validated instance state."""
         if not isinstance(self.default_measurement_time, time):
             raise TypeError("default_measurement_time must be a time")
         if (

@@ -6,6 +6,7 @@ import asyncio
 import json
 from importlib import import_module
 from time import monotonic
+from types import ModuleType
 
 _PLUGIN_CLASS = "com.rotzercalendar.driveauth.RotzerDriveAuthPlugin"
 _AUTH_TIMEOUT_SECONDS = 180.0
@@ -14,6 +15,15 @@ _POLL_INTERVAL_SECONDS = 0.25
 
 class AndroidAuthorizationError(RuntimeError):
     """A user-actionable Android Google authorization failure."""
+
+
+def _native_exception_types(jnius: ModuleType) -> tuple[type[BaseException], ...]:
+    """Perform the native exception types operation."""
+    java_exception = getattr(jnius, "JavaException", None)
+    java_exception_type = (
+        java_exception if isinstance(java_exception, type) else RuntimeError
+    )
+    return (java_exception_type, RuntimeError, AttributeError)
 
 
 async def authorize_drive_access() -> str:
@@ -25,10 +35,11 @@ async def authorize_drive_access() -> str:
             "Natywne logowanie Google jest dostępne tylko w aplikacji Android."
         ) from error
 
+    native_errors = _native_exception_types(jnius)
     try:
         plugin = jnius.autoclass(_PLUGIN_CLASS)
         start_result = str(plugin.beginAuthorization())
-    except Exception as error:
+    except native_errors as error:
         raise AndroidAuthorizationError(
             "Nie można uruchomić natywnego logowania Google."
         ) from error
@@ -42,7 +53,7 @@ async def authorize_drive_access() -> str:
     while monotonic() < deadline:
         try:
             response = str(plugin.pollAuthorizationResult())
-        except Exception as error:
+        except native_errors as error:
             raise AndroidAuthorizationError(
                 "Nie można odczytać wyniku logowania Google."
             ) from error
@@ -59,6 +70,7 @@ async def authorize_drive_access() -> str:
 
 
 def _read_access_token(response: str) -> str | None:
+    """Perform the read access token operation."""
     result = _parse_response(response)
     if result.get("status") != "success":
         return None
@@ -71,10 +83,12 @@ def _read_access_token(response: str) -> str | None:
 
 
 def _is_authorization_error(response: str) -> bool:
+    """Perform the is authorization error operation."""
     return _parse_response(response).get("status") == "error"
 
 
 def _read_error_message(response: str) -> str:
+    """Perform the read error message operation."""
     result = _parse_response(response)
     message = result.get("message")
     if isinstance(message, str) and message:
@@ -83,6 +97,7 @@ def _read_error_message(response: str) -> str:
 
 
 def _parse_response(response: str) -> dict[str, object]:
+    """Perform the parse response operation."""
     try:
         result = json.loads(response)
     except json.JSONDecodeError as error:

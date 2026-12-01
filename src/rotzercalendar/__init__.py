@@ -1,3 +1,5 @@
+"""RotzerCalendar package."""
+
 import flet as ft
 from dotenv import load_dotenv
 
@@ -12,4 +14,4 @@ def main(page: ft.Page) -> None:
 def run() -> None:
     """Load local configuration and start the web app with its OAuth callback."""
     load_dotenv()
-    ft.run(main, port=8550, view=ft.AppView.WEB_BROWSER)
+    ft.run(main, port=8000, view=ft.AppView.WEB_BROWSER)

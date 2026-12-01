@@ -1,3 +1,5 @@
+"""Tests for test cycle."""
+
 from datetime import date, datetime, time
 from decimal import Decimal
 
@@ -18,6 +20,7 @@ from rotzercalendar.models.cycle import (
 
 
 def test_cycle_json_round_trip_preserves_observations() -> None:
+    """Test cycle json round trip preserves observations."""
     observation = DailyObservation(
         observed_on=date(2025, 1, 2),
         temperature_c=Decimal("36.45"),
@@ -42,11 +45,49 @@ def test_cycle_json_round_trip_preserves_observations() -> None:
 
 
 def test_observation_requires_temperature_context() -> None:
+    """Test observation requires temperature context."""
     with pytest.raises(ValueError, match="measured_at and temperature_site"):
         DailyObservation(
             observed_on=date(2025, 1, 2),
             temperature_c=Decimal("36.4"),
         )
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value", "message"),
+    [
+        ("bleeding", "heavy", "bleeding must be a Bleeding"),
+        ("mucus_sensation", "wet", "mucus_sensation must be"),
+        (
+            "mucus_qualities",
+            frozenset({"creamy"}),
+            "mucus_qualities must be",
+        ),
+        ("cervix_position", "high", "cervix_position must be"),
+        ("cervix_consistency", "soft", "cervix_consistency must be"),
+        ("cervix_opening", "open", "cervix_opening must be"),
+        ("ovulation_pain", 1, "ovulation_pain must be"),
+        ("lh_test_positive", "yes", "lh_test_positive must be"),
+        ("measured_at", "06:30", "measured_at must be"),
+        ("temperature_site", "mouth", "temperature_site must be"),
+        (
+            "temperature_disturbances",
+            frozenset({"other"}),
+            "temperature_disturbances must be",
+        ),
+    ],
+)
+def test_observation_rejects_invalid_enum_or_optional_field_types(
+    field_name: str,
+    value: object,
+    message: str,
+) -> None:
+    """Test observation rejects invalid enum or optional field types."""
+    values: dict[str, object] = {"observed_on": date(2025, 1, 2)}
+    values[field_name] = value
+
+    with pytest.raises(TypeError, match=message):
+        DailyObservation(**values)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -56,6 +97,7 @@ def test_observation_requires_temperature_context() -> None:
 def test_observation_rejects_temperature_outside_supported_input(
     temperature: Decimal,
 ) -> None:
+    """Test observation rejects temperature outside supported input."""
     with pytest.raises(ValueError):
         DailyObservation(
             observed_on=date(2025, 1, 2),
@@ -66,6 +108,7 @@ def test_observation_rejects_temperature_outside_supported_input(
 
 
 def test_cycle_rejects_duplicate_observation_dates() -> None:
+    """Test cycle rejects duplicate observation dates."""
     observed_on = date(2025, 1, 2)
     observation = DailyObservation(observed_on=observed_on)
 
@@ -78,6 +121,7 @@ def test_cycle_rejects_duplicate_observation_dates() -> None:
 
 
 def test_cycle_rejects_observation_after_end_date() -> None:
+    """Test cycle rejects observation after end date."""
     with pytest.raises(ValueError, match="after the cycle end"):
         Cycle(
             cycle_id="cycle-1",
@@ -88,11 +132,13 @@ def test_cycle_rejects_observation_after_end_date() -> None:
 
 
 def test_cycle_rejects_unsupported_json_version() -> None:
+    """Test cycle rejects unsupported json version."""
     with pytest.raises(ValueError, match="unsupported cycle schema version"):
         Cycle.from_json('{"schema_version":2}')
 
 
 def test_cycle_rejects_invalid_json() -> None:
+    """Test cycle rejects invalid json."""
     with pytest.raises(ValueError, match="valid JSON"):
         Cycle.from_json("{")
 
@@ -154,6 +200,7 @@ def test_observation_rejects_invalid_field_types_and_values(
     error: type[Exception],
     message: str,
 ) -> None:
+    """Test observation rejects invalid field types and values."""
     with pytest.raises(error, match=message):
         DailyObservation(**kwargs)  # type: ignore[arg-type]
 
@@ -196,6 +243,7 @@ def test_cycle_rejects_invalid_fields(
     error: type[Exception],
     message: str,
 ) -> None:
+    """Test cycle rejects invalid fields."""
     values: dict[str, object] = {
         "cycle_id": "cycle-1",
         "start_date": date(2025, 1, 1),
@@ -238,11 +286,13 @@ def test_cycle_rejects_invalid_fields(
     ],
 )
 def test_cycle_rejects_malformed_serialized_fields(content: str) -> None:
+    """Test cycle rejects malformed serialized fields."""
     with pytest.raises(ValueError):
         Cycle.from_json(content)
 
 
 def test_cycle_json_round_trip_preserves_optional_observation_fields() -> None:
+    """Test cycle json round trip preserves optional observation fields."""
     observation = DailyObservation(
         observed_on=date(2025, 1, 2),
         temperature_c=Decimal("36.50"),

@@ -1,3 +1,5 @@
+"""Tests for test app."""
+
 import asyncio
 from collections.abc import Callable
 from datetime import date, datetime, time, timezone
@@ -34,7 +36,10 @@ _SECOND_TAB = 1
 
 
 class FakePage:
+    """Provide the Fake Page test fixture."""
+
     def __init__(self) -> None:
+        """Initialize the instance."""
         self.controls: list[ft.Control] = []
         self.dialog: ft.AlertDialog | None = None
         self.appbar: ft.AppBar | None = None
@@ -53,24 +58,31 @@ class FakePage:
         self.auth: object | None = None
 
     def add(self, *controls: ft.Control) -> None:
+        """Perform the add operation."""
         self.controls.extend(controls)
 
     def clean(self) -> None:
+        """Perform the clean operation."""
         self.controls.clear()
 
     def update(self) -> None:
+        """Perform the update operation."""
         return
 
     def show_dialog(self, dialog: ft.AlertDialog) -> None:
+        """Perform the show dialog operation."""
         self.dialog = dialog
 
     def pop_dialog(self) -> None:
+        """Perform the pop dialog operation."""
         self.dialog = None
 
     def logout(self) -> None:
+        """Perform the logout operation."""
         self.logout_called = True
 
     def run_task(self, handler: Callable[..., object], *args: object) -> None:
+        """Perform the run task operation."""
         result = handler(*args)
         if asyncio.iscoroutine(result):
             asyncio.run(result)
@@ -80,13 +92,17 @@ class FakePage:
         provider: object,
         scope: list[str],
     ) -> None:
+        """Perform the login operation."""
         self.login_called = True
         if self.login_error is not None:
             raise self.login_error
 
 
 class MemoryAppStorage:
+    """Provide the Memory App Storage test fixture."""
+
     def __init__(self) -> None:
+        """Initialize the instance."""
         self.cycles: list[Cycle] = []
         self.saved_cycles: list[Cycle] = []
         self.saved_preferences: UserPreferences | None = None
@@ -96,6 +112,7 @@ class MemoryAppStorage:
         self.delete_app_data_error: DriveStorageError | None = None
 
     def save_cycle(self, cycle: Cycle) -> None:
+        """Perform the save cycle operation."""
         self.saved_cycles.append(cycle)
         if self.save_error_at == len(self.saved_cycles):
             raise DriveStorageError("save failed")
@@ -103,26 +120,32 @@ class MemoryAppStorage:
         self.cycles.append(cycle)
 
     def delete_cycle(self, cycle_id: str) -> None:
+        """Perform the delete cycle operation."""
         if self.delete_error is not None:
             raise self.delete_error
         self.cycles = [item for item in self.cycles if item.cycle_id != cycle_id]
 
     def list_cycles(self) -> list[Cycle]:
+        """Perform the list cycles operation."""
         return list(self.cycles)
 
     def load_preferences(self) -> UserPreferences:
+        """Perform the load preferences operation."""
         return self.saved_preferences or UserPreferences()
 
     def save_preferences(self, preferences: UserPreferences) -> None:
+        """Perform the save preferences operation."""
         self.saved_preferences = preferences
 
     def delete_app_data(self) -> None:
+        """Perform the delete app data operation."""
         if self.delete_app_data_error is not None:
             raise self.delete_app_data_error
         self.cycles.clear()
         self.saved_preferences = None
 
     def save_export(self, filename: str, mime_type: str, content: bytes) -> None:
+        """Perform the save export operation."""
         self.saved_exports.append((filename, mime_type, content))
 
 
@@ -134,6 +157,7 @@ def _observation_form(
     site: str | None = None,
     bleeding: str | None = Bleeding.NONE.value,
 ) -> app_module.ObservationFormData:
+    """Perform the observation form operation."""
     return app_module.ObservationFormData(
         observed_on=observed_on,
         temperature=temperature,
@@ -158,6 +182,7 @@ def _observation_form(
 def test_app_renders_drive_onboarding_without_oauth_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test app renders drive onboarding without oauth config."""
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
     page = FakePage()
@@ -169,6 +194,7 @@ def test_app_renders_drive_onboarding_without_oauth_config(
 
 
 def test_ui_main_creates_app_for_page() -> None:
+    """Test ui main creates app for page."""
     page = FakePage()
 
     app_module.main(cast(ft.Page, page))
@@ -186,6 +212,7 @@ def test_ui_main_creates_app_for_page() -> None:
 def test_desktop_sign_in_without_oauth_config_explains_local_setup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test desktop sign in without oauth config explains local setup."""
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
     page = FakePage()
@@ -202,6 +229,7 @@ def test_desktop_sign_in_without_oauth_config_explains_local_setup(
 def test_desktop_sign_in_starts_google_authorization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test desktop sign in starts google authorization."""
     monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test.apps.googleusercontent.com")
     monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
     page = FakePage()
@@ -217,6 +245,7 @@ def test_desktop_sign_in_starts_google_authorization(
 def test_desktop_sign_in_shows_oauth_start_error_details(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test desktop sign in shows oauth start error details."""
     monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test.apps.googleusercontent.com")
     monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
     page = FakePage()
@@ -232,8 +261,13 @@ def test_desktop_sign_in_shows_oauth_start_error_details(
 
 
 def test_login_without_access_token_shows_error_instead_of_raising() -> None:
+    """Test login without access token shows error instead of raising."""
+
     class FakeAuthorization:
+        """Provide the Fake Authorization test fixture."""
+
         async def get_token(self) -> None:
+            """Perform the get token operation."""
             return None
 
     page = FakePage()
@@ -253,24 +287,37 @@ def test_login_without_access_token_shows_error_instead_of_raising() -> None:
 def test_desktop_login_initializes_drive_storage(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test desktop login initializes drive storage."""
+
     class FakeClient:
+        """Provide the Fake Client test fixture."""
+
         def __init__(self, access_token: str) -> None:
+            """Initialize the instance."""
             self.access_token = access_token
 
     cycle = Cycle("1", date(2026, 1, 1))
 
     class FakeStorage:
+        """Provide the Fake Storage test fixture."""
+
         def __init__(self, client: FakeClient) -> None:
+            """Initialize the instance."""
             self.client = client
 
         def list_cycles(self) -> list[Cycle]:
+            """Perform the list cycles operation."""
             return [cycle]
 
         def load_preferences(self) -> UserPreferences:
+            """Perform the load preferences operation."""
             return UserPreferences()
 
     class FakeAuthorization:
+        """Provide the Fake Authorization test fixture."""
+
         async def get_token(self) -> object:
+            """Perform the get token operation."""
             return SimpleNamespace(access_token="desktop-access-token")
 
     monkeypatch.setattr("rotzercalendar.ui.app.GoogleDriveClient", FakeClient)
@@ -292,6 +339,7 @@ def test_desktop_login_initializes_drive_storage(
 
 
 def test_logout_clears_the_entire_drive_session() -> None:
+    """Test logout clears the entire drive session."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle("1", date(2026, 1, 1))
@@ -313,6 +361,7 @@ def test_logout_clears_the_entire_drive_session() -> None:
 def test_android_onboarding_does_not_request_oauth_client_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test android onboarding does not request oauth client secret."""
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
     page = FakePage()
@@ -328,6 +377,7 @@ def test_android_onboarding_does_not_request_oauth_client_secret(
 
 
 def test_app_renders_chart_and_comparison_views() -> None:
+    """Test app renders chart and comparison views."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.storage = cast(GoogleDriveStorage, object())
@@ -365,6 +415,7 @@ def test_app_renders_chart_and_comparison_views() -> None:
 
 
 def test_empty_chart_shows_clearly_labeled_illustrative_graph() -> None:
+    """Test empty chart shows clearly labeled illustrative graph."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
 
@@ -391,6 +442,7 @@ def test_illustrative_chart_cycle_loads_cycle_1_json(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test illustrative chart cycle loads cycle 1 json."""
     sample_cycle = Cycle(
         cycle_id="sample-file",
         start_date=date(2026, 3, 1),
@@ -404,6 +456,7 @@ def test_illustrative_chart_cycle_loads_cycle_1_json(
 
 
 def test_chart_day_controls_open_the_selected_observation_date() -> None:
+    """Test chart day controls open the selected observation date."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle(
@@ -452,6 +505,7 @@ def test_chart_day_controls_open_the_selected_observation_date() -> None:
 
 
 def test_chart_observation_rows_show_raw_recorded_values_and_disturbances() -> None:
+    """Test chart observation rows show raw recorded values and disturbances."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle(
@@ -509,6 +563,7 @@ def test_chart_observation_rows_show_raw_recorded_values_and_disturbances() -> N
 
 
 def test_comparison_explains_missing_temperature_peak_and_open_cycle_data() -> None:
+    """Test comparison explains missing temperature peak and open cycle data."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     complete_cycle = Cycle(
@@ -550,6 +605,7 @@ def test_comparison_explains_missing_temperature_peak_and_open_cycle_data() -> N
 
 
 def test_cycle_history_shows_completed_cycle_length_statistics() -> None:
+    """Test cycle history shows completed cycle length statistics."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.cycles = [
@@ -577,6 +633,7 @@ def test_cycle_history_shows_completed_cycle_length_statistics() -> None:
 
 
 def test_app_builds_edit_form_for_selected_historical_date() -> None:
+    """Test app builds edit form for selected historical date."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle(
@@ -595,6 +652,7 @@ def test_app_builds_edit_form_for_selected_historical_date() -> None:
 
 
 def test_observation_form_uses_drive_preferences_as_entry_defaults() -> None:
+    """Test observation form uses drive preferences as entry defaults."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.preferences = UserPreferences(
@@ -627,10 +685,15 @@ def test_observation_form_uses_drive_preferences_as_entry_defaults() -> None:
 def test_settings_save_persists_measurement_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test settings save persists measurement defaults."""
+
     class MemoryPreferencesStorage:
+        """Provide the Memory Preferences Storage test fixture."""
+
         saved: UserPreferences | None = None
 
         def save_preferences(self, preferences: UserPreferences) -> None:
+            """Perform the save preferences operation."""
             self.saved = preferences
 
     page = FakePage()
@@ -639,6 +702,7 @@ def test_settings_save_persists_measurement_defaults(
     app.storage = cast(GoogleDriveStorage, storage)
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     monkeypatch.setattr(app, "_refresh_access_token", skip_token_refresh)
@@ -657,6 +721,7 @@ def test_settings_save_persists_measurement_defaults(
 
 
 def test_settings_include_a_short_drive_only_usage_tutorial() -> None:
+    """Test settings include a short drive only usage tutorial."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
 
@@ -680,6 +745,7 @@ def test_settings_include_a_short_drive_only_usage_tutorial() -> None:
 
 
 def test_drive_settings_report_folder_and_actual_last_successful_access() -> None:
+    """Test drive settings report folder and actual last successful access."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.storage = cast(GoogleDriveStorage, object())
@@ -711,6 +777,7 @@ def test_drive_settings_report_folder_and_actual_last_successful_access() -> Non
 
 
 def test_drive_data_deletion_requires_confirmation_and_can_be_cancelled() -> None:
+    """Test drive data deletion requires confirmation and can be cancelled."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.storage = cast(GoogleDriveStorage, object())
@@ -737,6 +804,7 @@ def test_drive_data_deletion_requires_confirmation_and_can_be_cancelled() -> Non
 
 
 def test_drive_data_deletion_without_storage_reports_connection_requirement() -> None:
+    """Test drive data deletion without storage reports connection requirement."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     dialog = ft.AlertDialog(open=True)
@@ -752,13 +820,19 @@ def test_drive_data_deletion_without_storage_reports_connection_requirement() ->
 def test_observation_deletion_requires_confirmation_and_updates_saved_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test observation deletion requires confirmation and updates saved cycle."""
+
     class MemoryStorage:
+        """Provide the Memory Storage test fixture."""
+
         saved_cycle: Cycle | None = None
 
         def save_cycle(self, cycle: Cycle) -> None:
+            """Perform the save cycle operation."""
             self.saved_cycle = cycle
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     page = FakePage()
@@ -794,13 +868,19 @@ def test_observation_deletion_requires_confirmation_and_updates_saved_cycle(
 def test_cycle_deletion_requires_confirmation_and_removes_saved_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test cycle deletion requires confirmation and removes saved cycle."""
+
     class MemoryStorage:
+        """Provide the Memory Storage test fixture."""
+
         deleted_cycle_id: str | None = None
 
         def delete_cycle(self, cycle_id: str) -> None:
+            """Perform the delete cycle operation."""
             self.deleted_cycle_id = cycle_id
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     page = FakePage()
@@ -839,14 +919,20 @@ def test_cycle_deletion_requires_confirmation_and_removes_saved_cycle(
 def test_confirmed_drive_data_deletion_clears_in_memory_user_data(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test confirmed drive data deletion clears in memory user data."""
+
     class MemoryStorage:
+        """Provide the Memory Storage test fixture."""
+
         deleted = False
 
         def delete_app_data(self) -> int:
+            """Perform the delete app data operation."""
             self.deleted = True
             return 3
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     page = FakePage()
@@ -887,17 +973,25 @@ def test_confirmed_drive_data_deletion_clears_in_memory_user_data(
 def test_drive_data_deletion_failure_reloads_data_and_reports_partial_status(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive data deletion failure reloads data and reports partial status."""
+
     class MemoryStorage:
+        """Provide the Memory Storage test fixture."""
+
         def delete_app_data(self) -> int:
+            """Perform the delete app data operation."""
             raise DriveStorageError("Some files may already have been deleted; retry.")
 
         def list_cycles(self) -> list[Cycle]:
+            """Perform the list cycles operation."""
             return [Cycle("1", date(2026, 1, 1))]
 
         def load_preferences(self) -> UserPreferences:
+            """Perform the load preferences operation."""
             return UserPreferences()
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     page = FakePage()
@@ -923,14 +1017,21 @@ def test_drive_data_deletion_failure_reloads_data_and_reports_partial_status(
 def test_drive_data_deletion_failure_resets_state_when_reload_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive data deletion failure resets state when reload fails."""
+
     class MemoryStorage:
+        """Provide the Memory Storage test fixture."""
+
         def delete_app_data(self) -> int:
+            """Perform the delete app data operation."""
             raise DriveStorageError("delete failed")
 
         def list_cycles(self) -> list[Cycle]:
+            """Perform the list cycles operation."""
             raise DriveStorageError("reload failed")
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     page = FakePage()
@@ -956,21 +1057,32 @@ def test_drive_data_deletion_failure_resets_state_when_reload_fails(
 def test_android_sign_in_uses_native_authorization_bridge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test android sign in uses native authorization bridge."""
+
     class FakeClient:
+        """Provide the Fake Client test fixture."""
+
         def __init__(self, access_token: str) -> None:
+            """Initialize the instance."""
             self.access_token = access_token
 
     class FakeStorage:
+        """Provide the Fake Storage test fixture."""
+
         def __init__(self, client: FakeClient) -> None:
+            """Initialize the instance."""
             self.client = client
 
         def list_cycles(self) -> list[Cycle]:
+            """Perform the list cycles operation."""
             return []
 
         def load_preferences(self) -> UserPreferences:
+            """Perform the load preferences operation."""
             return UserPreferences()
 
     async def authorize() -> str:
+        """Perform the authorize operation."""
         return "native-access-token"
 
     monkeypatch.setattr("rotzercalendar.ui.app.authorize_drive_access", authorize)
@@ -993,18 +1105,28 @@ def test_android_sign_in_uses_native_authorization_bridge(
 def test_android_drive_token_refresh_uses_native_authorization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test android drive token refresh uses native authorization."""
+
     class FakeClient:
+        """Provide the Fake Client test fixture."""
+
         def __init__(self) -> None:
+            """Initialize the instance."""
             self.access_token = ""
 
         def set_access_token(self, access_token: str) -> None:
+            """Perform the set access token operation."""
             self.access_token = access_token
 
     class FakeStorage:
+        """Provide the Fake Storage test fixture."""
+
         def __init__(self) -> None:
+            """Initialize the instance."""
             self.client = FakeClient()
 
     async def authorize() -> str:
+        """Perform the authorize operation."""
         return "refreshed-native-token"
 
     monkeypatch.setattr("rotzercalendar.ui.app.authorize_drive_access", authorize)
@@ -1020,6 +1142,7 @@ def test_android_drive_token_refresh_uses_native_authorization(
 
 
 def test_empty_cycle_and_comparison_views_render_actionable_states() -> None:
+    """Test empty cycle and comparison views render actionable states."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
 
@@ -1039,6 +1162,7 @@ def test_empty_cycle_and_comparison_views_render_actionable_states() -> None:
 
 
 def test_cycle_history_without_completed_cycles_shows_pending_statistics() -> None:
+    """Test cycle history without completed cycles shows pending statistics."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.cycles = [Cycle("ongoing", date(2026, 1, 1))]
@@ -1055,6 +1179,7 @@ def test_cycle_history_without_completed_cycles_shows_pending_statistics() -> No
 def test_comparison_view_recovers_invalid_selection_and_reports_export_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test comparison view recovers invalid selection and reports export errors."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.cycles = [
@@ -1066,6 +1191,7 @@ def test_comparison_view_recovers_invalid_selection_and_reports_export_errors(
     assert app.comparison_cycle_ids == ["1", "2", ""]
 
     def fail_comparison(*_: object) -> bytes:
+        """Perform the fail comparison operation."""
         raise app_module.ChartExportError("render unavailable")
 
     monkeypatch.setattr(app.exporter, "to_comparison_png", fail_comparison)
@@ -1089,6 +1215,7 @@ def test_comparison_view_recovers_invalid_selection_and_reports_export_errors(
 
 
 def test_comparison_controls_normalize_missing_values() -> None:
+    """Test comparison controls normalize missing values."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
 
@@ -1103,10 +1230,12 @@ def test_comparison_controls_normalize_missing_values() -> None:
 def test_empty_sample_chart_shows_fallback_when_sample_file_is_unreadable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test empty sample chart shows fallback when sample file is unreadable."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
 
     def fail_sample() -> Cycle:
+        """Perform the fail sample operation."""
         raise OSError("sample file missing")
 
     monkeypatch.setattr(app_module, "_illustrative_chart_cycle", fail_sample)
@@ -1126,11 +1255,13 @@ def test_empty_sample_chart_shows_fallback_when_sample_file_is_unreadable(
 def test_chart_image_falls_back_when_chart_export_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test chart image falls back when chart export fails."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle("1", date(2026, 1, 1))
 
     def fail_export(_: Cycle) -> bytes:
+        """Perform the fail export operation."""
         raise app_module.ChartExportError("chart broken")
 
     monkeypatch.setattr(app.exporter, "to_png", fail_export)
@@ -1142,6 +1273,7 @@ def test_chart_image_falls_back_when_chart_export_fails(
 
 
 def test_observation_tiles_summarize_mucus_and_disturbed_measurements() -> None:
+    """Test observation tiles summarize mucus and disturbed measurements."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle(
@@ -1172,6 +1304,7 @@ def test_observation_tiles_summarize_mucus_and_disturbed_measurements() -> None:
 
 
 def test_observation_form_save_button_builds_form_data() -> None:
+    """Test observation form save button builds form data."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     captured: list[tuple[object, ...]] = []
@@ -1194,6 +1327,7 @@ def test_observation_form_save_button_builds_form_data() -> None:
 def test_save_observation_creates_cycle_with_all_form_values(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test save observation creates cycle with all form values."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     storage = MemoryAppStorage()
@@ -1248,6 +1382,7 @@ def test_save_observation_creates_cycle_with_all_form_values(
 def test_save_observation_updates_existing_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test save observation updates existing cycle."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     storage = MemoryAppStorage()
@@ -1275,6 +1410,7 @@ def test_save_observation_updates_existing_cycle(
 def test_save_observation_keeps_new_cycle_when_closing_previous_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test save observation keeps new cycle when closing previous fails."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     previous_cycle = Cycle("1", date(2026, 1, 1))
@@ -1310,6 +1446,7 @@ def test_save_observation_keeps_new_cycle_when_closing_previous_fails(
 def test_save_observation_successfully_closes_previous_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test save observation successfully closes previous cycle."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     previous_cycle = Cycle("1", date(2026, 1, 1))
@@ -1356,6 +1493,7 @@ def test_save_observation_reports_invalid_form_values(
     new_cycle: bool,
     message: str,
 ) -> None:
+    """Test save observation reports invalid form values."""
     app = RotzerCalendarApp(cast(ft.Page, FakePage()))
 
     asyncio.run(app._save_observation(None, new_cycle, None, form, ft.AlertDialog()))
@@ -1368,6 +1506,7 @@ def test_save_observation_reports_invalid_form_values(
 def test_save_observation_reports_drive_errors_and_prior_cycle_save_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test save observation reports drive errors and prior cycle save failure."""
     app = RotzerCalendarApp(cast(ft.Page, FakePage()))
     form = _observation_form(bleeding=Bleeding.LIGHT.value)
     dialog = ft.AlertDialog(open=True)
@@ -1405,6 +1544,7 @@ def test_save_observation_reports_drive_errors_and_prior_cycle_save_failure(
 
 
 def test_google_login_handles_oauth_event_errors_and_missing_authorization() -> None:
+    """Test google login handles oauth event errors and missing authorization."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.loading = True
@@ -1424,8 +1564,13 @@ def test_google_login_handles_oauth_event_errors_and_missing_authorization() -> 
 def test_google_login_reports_drive_initialization_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test google login reports drive initialization errors."""
+
     class FakeAuthorization:
+        """Provide the Fake Authorization test fixture."""
+
         async def get_token(self) -> object:
+            """Perform the get token operation."""
             return SimpleNamespace(access_token="valid-token")
 
     page = FakePage()
@@ -1447,6 +1592,7 @@ def test_google_login_reports_drive_initialization_errors(
 
 
 def test_save_preferences_reports_unavailable_inputs_and_invalid_values() -> None:
+    """Test save preferences reports unavailable inputs and invalid values."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     asyncio.run(app._save_preferences(cast(Event[ft.Button], None)))
@@ -1479,8 +1625,13 @@ def test_save_preferences_reports_unavailable_inputs_and_invalid_values() -> Non
 def test_save_preferences_reports_drive_write_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test save preferences reports drive write failure."""
+
     class FailingPreferencesStorage(MemoryAppStorage):
+        """Provide the Failing Preferences Storage test fixture."""
+
         def save_preferences(self, _: UserPreferences) -> None:
+            """Perform the save preferences operation."""
             raise DriveStorageError("write failed")
 
     page = FakePage()
@@ -1504,12 +1655,14 @@ def test_save_preferences_reports_drive_write_failure(
 def test_sign_in_requires_disclaimer_and_reports_android_authorization_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test sign in requires disclaimer and reports android authorization failure."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     asyncio.run(app._on_sign_in(cast(Event[ft.Button], None)))
     assert page.dialog is not None
 
     async def fail_authorization() -> str:
+        """Perform the fail authorization operation."""
         raise app_module.AndroidAuthorizationError("native failed")
 
     monkeypatch.setattr(app_module, "authorize_drive_access", fail_authorization)
@@ -1524,6 +1677,7 @@ def test_sign_in_requires_disclaimer_and_reports_android_authorization_failure(
 
 
 def test_disclaimer_sign_out_and_token_refresh_lifecycle() -> None:
+    """Test disclaimer sign out and token refresh lifecycle."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     event = SimpleNamespace(control=SimpleNamespace(value=True))
@@ -1545,19 +1699,29 @@ def test_disclaimer_sign_out_and_token_refresh_lifecycle() -> None:
         asyncio.run(app._refresh_access_token())
 
     class Token:
+        """Provide the Token test fixture."""
+
         access_token = "desktop-token"
 
     class Authorization:
+        """Provide the Authorization test fixture."""
+
         async def get_token(self) -> Token:
+            """Perform the get token operation."""
             return Token()
 
     class Client:
+        """Provide the Client test fixture."""
+
         access_token = ""
 
         def set_access_token(self, value: str) -> None:
+            """Perform the set access token operation."""
             self.access_token = value
 
     class Storage:
+        """Provide the Storage test fixture."""
+
         client = Client()
 
     page.auth = Authorization()
@@ -1571,6 +1735,7 @@ def test_disclaimer_sign_out_and_token_refresh_lifecycle() -> None:
 
 
 def test_navigation_and_cycle_selection_update_selected_tab() -> None:
+    """Test navigation and cycle selection update selected tab."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app._on_tab_change(
@@ -1586,6 +1751,7 @@ def test_navigation_and_cycle_selection_update_selected_tab() -> None:
 
 
 def test_observation_and_cycle_deletion_report_missing_storage() -> None:
+    """Test observation and cycle deletion report missing storage."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle("1", date(2026, 1, 1))
@@ -1604,6 +1770,7 @@ def test_observation_and_cycle_deletion_report_missing_storage() -> None:
 def test_observation_deletion_failure_reloads_cycles(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test observation deletion failure reloads cycles."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     observation = DailyObservation(date(2026, 1, 1))
@@ -1629,11 +1796,17 @@ def test_observation_deletion_failure_reloads_cycles(
 def test_cycle_deletion_without_remaining_cycles_clears_active_cycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test cycle deletion without remaining cycles clears active cycle."""
+
     class MemoryStorage:
+        """Provide the Memory Storage test fixture."""
+
         def delete_cycle(self, _: str) -> None:
+            """Perform the delete cycle operation."""
             return
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     page = FakePage()
@@ -1653,6 +1826,7 @@ def test_cycle_deletion_without_remaining_cycles_clears_active_cycle(
 def test_cycle_deletion_failure_reloads_data_then_resets_if_reload_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test cycle deletion failure reloads data then resets if reload fails."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     cycle = Cycle("1", date(2026, 1, 1))
@@ -1664,6 +1838,7 @@ def test_cycle_deletion_failure_reloads_data_then_resets_if_reload_fails(
     app.active_cycle_id = cycle.cycle_id
 
     async def token_refresh() -> None:
+        """Perform the token refresh operation."""
         if storage.delete_error is not None:
             raise DriveStorageError("refresh failed")
 
@@ -1680,7 +1855,10 @@ def test_cycle_deletion_failure_reloads_data_then_resets_if_reload_fails(
 def test_cycle_reload_selects_no_active_cycle_when_storage_is_empty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test cycle reload selects no active cycle when storage is empty."""
+
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     page = FakePage()
@@ -1700,6 +1878,7 @@ def test_cycle_reload_selects_no_active_cycle_when_storage_is_empty(
 def test_cycle_export_validates_selection_and_exports_pdf_png_and_all(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test cycle export validates selection and exports pdf png and all."""
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     asyncio.run(app._on_export(cast(Event[ft.Button], None)))
@@ -1715,19 +1894,26 @@ def test_cycle_export_validates_selection_and_exports_pdf_png_and_all(
     assert page.dialog is not None
 
     class Exporter:
+        """Provide the Exporter test fixture."""
+
         def to_pdf(self, _: Cycle) -> bytes:
+            """Perform the to pdf operation."""
             return b"pdf"
 
         def to_png(self, _: Cycle) -> bytes:
+            """Perform the to png operation."""
             return b"png"
 
         def to_pdf_collection(self, _: list[Cycle]) -> bytes:
+            """Perform the to pdf collection operation."""
             return b"all pdf"
 
         def to_png_collection(self, _: list[Cycle]) -> bytes:
+            """Perform the to png collection operation."""
             return b"all png"
 
     async def skip_token_refresh() -> None:
+        """Perform the skip token refresh operation."""
         return
 
     app.exporter = cast(app_module.CycleChartExporter, Exporter())
@@ -1754,15 +1940,24 @@ def test_cycle_export_validates_selection_and_exports_pdf_png_and_all(
 def test_cycle_export_reports_storage_and_renderer_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test cycle export reports storage and renderer failures."""
+
     class FailingStorage(MemoryAppStorage):
+        """Provide the Failing Storage test fixture."""
+
         def save_export(self, *_: object) -> None:
+            """Perform the save export operation."""
             raise DriveStorageError("upload failed")
 
     class FailingExporter:
+        """Provide the Failing Exporter test fixture."""
+
         def to_pdf(self, _: Cycle) -> bytes:
+            """Perform the to pdf operation."""
             raise RuntimeError("render failed")
 
         def to_png(self, _: Cycle) -> bytes:
+            """Perform the to png operation."""
             return b"png"
 
     page = FakePage()
@@ -1782,6 +1977,7 @@ def test_cycle_export_reports_storage_and_renderer_failures(
 
 
 def test_comparison_export_setters_normalize_empty_values() -> None:
+    """Test comparison export setters normalize empty values."""
     app = RotzerCalendarApp(cast(ft.Page, FakePage()))
 
     app._set_export_cycle(None)

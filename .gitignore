@@ -29,6 +29,9 @@ htmlcov/
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
+native/**/.gradle/
+native/**/.dart_tool/
+native/**/build/
 **/android/.gradle/
 **/android/app/build/
 **/android/build/

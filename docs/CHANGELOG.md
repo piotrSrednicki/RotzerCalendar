@@ -4,6 +4,21 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Document native plugin source tracking and generated build-output ignore rules.
+- Update AGENTS.md for docstring enforcement, strict pytest/mypy configuration,
+  native plugin conventions, and port 8000.
+- Require docstrings with Ruff and pydoclint/Flake8 enforcement in pre-commit
+  and pre-push checks, including test modules and public test declarations.
+- Configure pytest and mypy explicitly, and move the local web/OAuth callback
+  from port 8550 to 8000.
+- Tighten the HTTP transport return type for strict mypy validation.
+- Refine the UI shell, card hierarchy, responsive content framing, and observation
+  temperature controls for a more consistent and touch-friendly experience.
+- Reject historical observation moves that would overwrite another saved date.
+- Narrow Android authorization JNI exception handling to known native, runtime,
+  and missing-plugin failures.
+- Validate direct observation construction consistently for enum, set, time,
+  and optional boolean fields, matching serialized-data validation.
 - Wrap the desktop OAuth setup message to satisfy the configured line-length limit.
 - Expand tests for model validation and Drive, authorization, workflow, and chart
   export failure paths.

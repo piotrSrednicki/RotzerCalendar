@@ -1,3 +1,5 @@
+"""Tests for test chart export."""
+
 from datetime import date, time
 from decimal import Decimal
 from io import BytesIO
@@ -21,6 +23,7 @@ from rotzercalendar.services.chart_export import (
 
 
 def test_chart_exporter_returns_png_with_cycle_content() -> None:
+    """Test chart exporter returns png with cycle content."""
     cycle = Cycle(
         "1",
         date(2026, 1, 1),
@@ -45,6 +48,7 @@ def test_chart_exporter_finds_project_font_outside_repository_directory(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """Test chart exporter finds project font outside repository directory."""
     monkeypatch.chdir(tmp_path)
 
     png = CycleChartExporter().to_png(Cycle("1", date(2026, 1, 1)))
@@ -53,6 +57,7 @@ def test_chart_exporter_finds_project_font_outside_repository_directory(
 
 
 def test_chart_exporter_returns_pdf() -> None:
+    """Test chart exporter returns pdf."""
     cycle = Cycle("1", date(2026, 1, 1))
 
     pdf = CycleChartExporter().to_pdf(cycle)
@@ -61,6 +66,7 @@ def test_chart_exporter_returns_pdf() -> None:
 
 
 def test_chart_exporter_returns_collection_png() -> None:
+    """Test chart exporter returns collection png."""
     cycles = [
         Cycle("1", date(2026, 1, 1)),
         Cycle("2", date(2026, 2, 1)),
@@ -73,6 +79,7 @@ def test_chart_exporter_returns_collection_png() -> None:
 
 
 def test_chart_exporter_returns_collection_pdf() -> None:
+    """Test chart exporter returns collection pdf."""
     cycles = [
         Cycle("1", date(2026, 1, 1)),
         Cycle("2", date(2026, 2, 1)),
@@ -85,6 +92,7 @@ def test_chart_exporter_returns_collection_pdf() -> None:
 
 
 def test_peak_aligned_comparison_handles_unmarked_cycle() -> None:
+    """Test peak aligned comparison handles unmarked cycle."""
     cycles = [
         Cycle("1", date(2026, 1, 1)),
         Cycle(
@@ -109,6 +117,7 @@ def test_peak_aligned_comparison_handles_unmarked_cycle() -> None:
 
 
 def test_chart_exporter_draws_multiple_temperatures_and_disturbance_markers() -> None:
+    """Test chart exporter draws multiple temperatures and disturbance markers."""
     cycle = Cycle(
         "1",
         date(2026, 1, 1),
@@ -151,6 +160,7 @@ def test_chart_exporter_draws_multiple_temperatures_and_disturbance_markers() ->
 def test_chart_exporter_raises_actionable_errors_for_missing_font(
     tmp_path: Path,
 ) -> None:
+    """Test chart exporter raises actionable errors for missing font."""
     exporter = CycleChartExporter(tmp_path / "missing.ttf")
     cycle = Cycle("1", date(2026, 1, 1))
 
@@ -182,6 +192,7 @@ def test_chart_exporter_rejects_invalid_collection_or_comparison(
     method: str,
     args: tuple[object, ...],
 ) -> None:
+    """Test chart exporter rejects invalid collection or comparison."""
     exporter = CycleChartExporter()
 
     with pytest.raises(ChartExportError):
@@ -192,6 +203,7 @@ def test_chart_exporter_locates_no_font_when_all_candidates_are_missing(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """Test chart exporter locates no font when all candidates are missing."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(Path, "is_file", lambda _: False)
 
@@ -199,5 +211,6 @@ def test_chart_exporter_locates_no_font_when_all_candidates_are_missing(
 
 
 def test_temperature_bounds_expand_only_when_required() -> None:
+    """Test temperature bounds expand only when required."""
     assert _temperature_value_bounds([]) == (36.0, 37.5)
     assert _temperature_value_bounds([35.6, 40.0]) == (35.5, 40.0)

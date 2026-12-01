@@ -1,3 +1,5 @@
+"""Tests for test drive storage."""
+
 import json
 from datetime import date
 from typing import cast
@@ -24,12 +26,16 @@ _TEST_TIMEOUT = 3.5
 
 
 class MemoryDrive:
+    """Provide the Memory Drive test fixture."""
+
     def __init__(self) -> None:
+        """Initialize the instance."""
         self.files: dict[str, dict[str, object]] = {}
         self.contents: dict[str, bytes] = {}
         self._next_id = 1
 
     def list_files(self, query: str, fields: str) -> list[dict[str, object]]:
+        """Perform the list files operation."""
         del fields
         return [
             {"id": file_id, "name": item["name"]}
@@ -38,6 +44,7 @@ class MemoryDrive:
         ]
 
     def delete_file(self, file_id: str) -> None:
+        """Perform the delete file operation."""
         self.files.pop(file_id)
         self.contents.pop(file_id, None)
 
@@ -48,6 +55,7 @@ class MemoryDrive:
         content: bytes | None = None,
         parent_id: str | None = None,
     ) -> dict[str, object]:
+        """Perform the create file operation."""
         file_id = str(self._next_id)
         self._next_id += 1
         self.files[file_id] = {
@@ -60,14 +68,17 @@ class MemoryDrive:
         return {"id": file_id}
 
     def download(self, file_id: str) -> bytes:
+        """Perform the download operation."""
         return self.contents[file_id]
 
     def update_file(self, file_id: str, content: bytes) -> dict[str, object]:
+        """Perform the update file operation."""
         self.contents[file_id] = content
         return {"id": file_id}
 
 
 def _matches(item: dict[str, object], query: str) -> bool:
+    """Perform the matches operation."""
     if "mimeType = 'application/vnd.google-apps.folder'" in query:
         matches = item.get("mimeType") == "application/vnd.google-apps.folder"
     elif "name = 'index.json'" in query:
@@ -90,6 +101,7 @@ def _matches(item: dict[str, object], query: str) -> bool:
 
 
 def test_drive_storage_creates_folder_index_and_cycle_file() -> None:
+    """Test drive storage creates folder index and cycle file."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     cycle = Cycle("cycle-1", date(2026, 1, 1))
@@ -105,6 +117,7 @@ def test_drive_storage_creates_folder_index_and_cycle_file() -> None:
 
 
 def test_drive_storage_updates_existing_cycle_without_duplicate_index_entry() -> None:
+    """Test drive storage updates existing cycle without duplicate index entry."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     initial = Cycle("cycle-1", date(2026, 1, 1))
@@ -131,6 +144,7 @@ def test_drive_storage_updates_existing_cycle_without_duplicate_index_entry() ->
 
 
 def test_drive_storage_deletes_cycle_file_and_index_entry() -> None:
+    """Test drive storage deletes cycle file and index entry."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     first = Cycle("1", date(2026, 1, 1))
@@ -150,8 +164,13 @@ def test_drive_storage_deletes_cycle_file_and_index_entry() -> None:
 
 
 def test_drive_storage_restores_index_when_cycle_file_deletion_fails() -> None:
+    """Test drive storage restores index when cycle file deletion fails."""
+
     class FailingCycleDeleteDrive(MemoryDrive):
+        """Provide the Failing Cycle Delete Drive test fixture."""
+
         def delete_file(self, file_id: str) -> None:
+            """Perform the delete file operation."""
             if self.files[file_id]["name"] == "cycle_1.json":
                 raise DriveStorageError("permission denied")
             super().delete_file(file_id)
@@ -168,6 +187,7 @@ def test_drive_storage_restores_index_when_cycle_file_deletion_fails() -> None:
 
 
 def test_drive_storage_rebuilds_missing_index_from_saved_cycles() -> None:
+    """Test drive storage rebuilds missing index from saved cycles."""
     drive = MemoryDrive()
     initial_storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     cycle = Cycle("cycle-1", date(2026, 1, 1))
@@ -198,6 +218,7 @@ def test_drive_storage_rebuilds_missing_index_from_saved_cycles() -> None:
 
 
 def test_drive_storage_does_not_recreate_index_from_invalid_cycle_file() -> None:
+    """Test drive storage does not recreate index from invalid cycle file."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_cycle(Cycle("cycle-1", date(2026, 1, 1)))
@@ -220,6 +241,7 @@ def test_drive_storage_does_not_recreate_index_from_invalid_cycle_file() -> None
 
 
 def test_drive_storage_rejects_invalid_json_in_indexed_cycle_file() -> None:
+    """Test drive storage rejects invalid json in indexed cycle file."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_cycle(Cycle("1", date(2026, 1, 1)))
@@ -235,6 +257,7 @@ def test_drive_storage_rejects_invalid_json_in_indexed_cycle_file() -> None:
 
 
 def test_drive_storage_refuses_to_replace_malformed_index() -> None:
+    """Test drive storage refuses to replace malformed index."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_cycle(Cycle("cycle-1", date(2026, 1, 1)))
@@ -250,11 +273,13 @@ def test_drive_storage_refuses_to_replace_malformed_index() -> None:
 
 
 def test_drive_storage_rejects_unsupported_index_version() -> None:
+    """Test drive storage rejects unsupported index version."""
     with pytest.raises(DriveStorageError, match="unsupported format"):
         _parse_index(b'{"schema_version":2,"cycles":[]}')
 
 
 def test_drive_storage_loads_defaults_and_roundtrips_preferences() -> None:
+    """Test drive storage loads defaults and roundtrips preferences."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     defaults = storage.load_preferences()
@@ -272,6 +297,7 @@ def test_drive_storage_loads_defaults_and_roundtrips_preferences() -> None:
 
 
 def test_drive_storage_reports_invalid_saved_preferences() -> None:
+    """Test drive storage reports invalid saved preferences."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_preferences(UserPreferences())
@@ -287,6 +313,7 @@ def test_drive_storage_reports_invalid_saved_preferences() -> None:
 
 
 def test_drive_storage_deletes_app_files_but_keeps_unrecognized_user_files() -> None:
+    """Test drive storage deletes app files but keeps unrecognized user files."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_cycle(Cycle("1", date(2026, 1, 1)))
@@ -309,6 +336,7 @@ def test_drive_storage_deletes_app_files_but_keeps_unrecognized_user_files() -> 
 
 
 def test_drive_storage_deletes_empty_app_folder_and_reports_missing_folder() -> None:
+    """Test drive storage deletes empty app folder and reports missing folder."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_cycle(Cycle("1", date(2026, 1, 1)))
@@ -320,8 +348,13 @@ def test_drive_storage_deletes_empty_app_folder_and_reports_missing_folder() -> 
 
 
 def test_drive_storage_reports_partial_delete_failure() -> None:
+    """Test drive storage reports partial delete failure."""
+
     class FailingDeleteDrive(MemoryDrive):
+        """Provide the Failing Delete Drive test fixture."""
+
         def delete_file(self, file_id: str) -> None:
+            """Perform the delete file operation."""
             if file_id == "3":
                 raise DriveStorageError("permission denied")
             super().delete_file(file_id)
@@ -340,6 +373,7 @@ def test_drive_storage_reports_partial_delete_failure() -> None:
 
 
 def test_drive_client_deletes_file_without_json_response() -> None:
+    """Test drive client deletes file without json response."""
     requests: list[tuple[str, str]] = []
 
     def transport(
@@ -349,6 +383,7 @@ def test_drive_client_deletes_file_without_json_response() -> None:
         body: bytes | None,
         timeout: float,
     ) -> bytes:
+        """Perform the transport operation."""
         del headers, body, timeout
         requests.append((method, url))
         return b""
@@ -363,6 +398,7 @@ def test_drive_client_deletes_file_without_json_response() -> None:
 
 
 def test_drive_client_validates_tokens_and_supports_paged_requests() -> None:
+    """Test drive client validates tokens and supports paged requests."""
     with pytest.raises(ValueError, match="access token"):
         GoogleDriveClient("")
 
@@ -384,6 +420,7 @@ def test_drive_client_validates_tokens_and_supports_paged_requests() -> None:
         body: bytes | None,
         timeout: float,
     ) -> bytes:
+        """Perform the transport operation."""
         del timeout
         requests.append((method, url, headers, body))
         return next(responses)
@@ -415,6 +452,7 @@ def test_drive_client_rejects_malformed_json_response(
     response: bytes,
     message: str,
 ) -> None:
+    """Test drive client rejects malformed json response."""
     client = GoogleDriveClient("token", transport=lambda *_: response)
 
     with pytest.raises(DriveStorageError, match=message):
@@ -437,7 +475,10 @@ def test_drive_client_converts_transport_failures(
     error: Exception,
     message: str,
 ) -> None:
+    """Test drive client converts transport failures."""
+
     def fail(*_: object) -> bytes:
+        """Perform the fail operation."""
         raise error
 
     client = GoogleDriveClient("token", transport=fail)
@@ -447,6 +488,7 @@ def test_drive_client_converts_transport_failures(
 
 
 def test_drive_client_rejects_invalid_file_listing() -> None:
+    """Test drive client rejects invalid file listing."""
     client = GoogleDriveClient("token", transport=lambda *_: b'{"files":null}')
 
     with pytest.raises(DriveStorageError, match="invalid file list"):
@@ -456,6 +498,7 @@ def test_drive_client_rejects_invalid_file_listing() -> None:
 def test_drive_storage_rejects_invalid_cycle_index_entries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage rejects invalid cycle index entries."""
     cases = [
         ({"schema_version": 1, "cycles": "invalid"}, "invalid cycle data"),
         ({"schema_version": 1, "cycles": [None]}, "invalid cycle entry"),
@@ -476,6 +519,7 @@ def test_drive_storage_rejects_invalid_cycle_index_entries(
 
 
 def test_drive_storage_rejects_cycle_data_that_does_not_match_index() -> None:
+    """Test drive storage rejects cycle data that does not match index."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_cycle(Cycle("1", date(2026, 1, 1)))
@@ -505,25 +549,34 @@ def test_drive_storage_rejects_cycle_data_that_does_not_match_index() -> None:
     ],
 )
 def test_drive_managed_filename_classification(filename: str, expected: bool) -> None:
+    """Test drive managed filename classification."""
     assert _is_app_managed_filename(filename) is expected
 
 
 def test_drive_http_transport_builds_and_reads_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive http transport builds and reads request."""
+
     class Response:
+        """Provide the Response test fixture."""
+
         def __enter__(self) -> "Response":
+            """Perform the enter operation."""
             return self
 
         def __exit__(self, *_: object) -> None:
+            """Perform the exit operation."""
             return
 
         def read(self) -> bytes:
+            """Perform the read operation."""
             return b"response"
 
     requests: list[tuple[object, float]] = []
 
     def fake_urlopen(request: object, timeout: float) -> Response:
+        """Perform the fake urlopen operation."""
         requests.append((request, timeout))
         return Response()
 
@@ -550,6 +603,7 @@ def test_drive_http_transport_builds_and_reads_request(
 def test_drive_storage_rejects_invalid_index_during_save_and_delete(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage rejects invalid index during save and delete."""
     storage = GoogleDriveStorage(cast(GoogleDriveClient, MemoryDrive()))
     monkeypatch.setattr(GoogleDriveStorage, "_ensure_folder", lambda _: "folder")
     monkeypatch.setattr(
@@ -566,6 +620,7 @@ def test_drive_storage_rejects_invalid_index_during_save_and_delete(
 def test_drive_storage_rejects_invalid_cycle_file_ids(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage rejects invalid cycle file ids."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     monkeypatch.setattr(GoogleDriveStorage, "_ensure_folder", lambda _: "folder")
@@ -583,8 +638,13 @@ def test_drive_storage_rejects_invalid_cycle_file_ids(
 def test_drive_storage_requires_created_cycle_file_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage requires created cycle file id."""
+
     class NoIdDrive(MemoryDrive):
+        """Provide the No Id Drive test fixture."""
+
         def create_file(self, *_: object, **__: object) -> dict[str, object]:
+            """Perform the create file operation."""
             return {}
 
     storage = GoogleDriveStorage(cast(GoogleDriveClient, NoIdDrive()))
@@ -603,6 +663,7 @@ def test_drive_storage_requires_created_cycle_file_id(
 def test_drive_storage_reports_missing_and_invalid_delete_entries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage reports missing and invalid delete entries."""
     storage = GoogleDriveStorage(cast(GoogleDriveClient, MemoryDrive()))
     monkeypatch.setattr(GoogleDriveStorage, "_ensure_folder", lambda _: "folder")
     monkeypatch.setattr(
@@ -628,8 +689,13 @@ def test_drive_storage_reports_missing_and_invalid_delete_entries(
 def test_drive_storage_reports_failure_to_restore_index_after_delete(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage reports failure to restore index after delete."""
+
     class FailingDeleteDrive(MemoryDrive):
+        """Provide the Failing Delete Drive test fixture."""
+
         def delete_file(self, _: str) -> None:
+            """Perform the delete file operation."""
             raise DriveStorageError("delete failed")
 
     storage = GoogleDriveStorage(cast(GoogleDriveClient, FailingDeleteDrive()))
@@ -637,6 +703,7 @@ def test_drive_storage_reports_failure_to_restore_index_after_delete(
     save_count = 0
 
     def fail_rollback(*_: object) -> None:
+        """Perform the fail rollback operation."""
         nonlocal save_count
         save_count += 1
         if save_count == _ROLLBACK_ATTEMPTS:
@@ -655,11 +722,17 @@ def test_drive_storage_reports_failure_to_restore_index_after_delete(
 def test_drive_storage_handles_missing_and_invalid_app_folder_ids(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage handles missing and invalid app folder ids."""
+
     class ListingClient:
+        """Provide the Listing Client test fixture."""
+
         def __init__(self, files: list[dict[str, object]]) -> None:
+            """Initialize the instance."""
             self.files = files
 
         def list_files(self, *_: object) -> list[dict[str, object]]:
+            """Perform the list files operation."""
             return self.files
 
     missing_folder = GoogleDriveStorage(
@@ -683,8 +756,13 @@ def test_drive_storage_handles_missing_and_invalid_app_folder_ids(
 
 
 def test_drive_storage_does_not_delete_files_without_valid_metadata() -> None:
+    """Test drive storage does not delete files without valid metadata."""
+
     class ListingClient:
+        """Provide the Listing Client test fixture."""
+
         def __init__(self) -> None:
+            """Initialize the instance."""
             self.responses = iter(
                 [
                     [{"id": "folder"}],
@@ -694,6 +772,7 @@ def test_drive_storage_does_not_delete_files_without_valid_metadata() -> None:
             )
 
         def list_files(self, *_: object) -> list[dict[str, object]]:
+            """Perform the list files operation."""
             return next(self.responses)
 
     storage = GoogleDriveStorage(cast(GoogleDriveClient, ListingClient()))
@@ -701,6 +780,7 @@ def test_drive_storage_does_not_delete_files_without_valid_metadata() -> None:
 
 
 def test_drive_storage_wraps_invalid_saved_preference_bytes() -> None:
+    """Test drive storage wraps invalid saved preference bytes."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     storage.save_preferences(UserPreferences())
@@ -716,6 +796,7 @@ def test_drive_storage_wraps_invalid_saved_preference_bytes() -> None:
 
 
 def test_drive_storage_updates_cached_preferences_file() -> None:
+    """Test drive storage updates cached preferences file."""
     drive = MemoryDrive()
     storage = GoogleDriveStorage(cast(GoogleDriveClient, drive))
     preferences = UserPreferences()
@@ -727,8 +808,13 @@ def test_drive_storage_updates_cached_preferences_file() -> None:
 def test_drive_storage_rejects_missing_created_preference_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage rejects missing created preference id."""
+
     class NoIdDrive(MemoryDrive):
+        """Provide the No Id Drive test fixture."""
+
         def create_file(self, *_: object, **__: object) -> dict[str, object]:
+            """Perform the create file operation."""
             return {}
 
     storage = GoogleDriveStorage(cast(GoogleDriveClient, NoIdDrive()))
@@ -742,8 +828,13 @@ def test_drive_storage_rejects_missing_created_preference_id(
 def test_drive_storage_rejects_missing_found_preference_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage rejects missing found preference id."""
+
     class ListingClient:
+        """Provide the Listing Client test fixture."""
+
         def list_files(self, *_: object) -> list[dict[str, object]]:
+            """Perform the list files operation."""
             return [{"name": "settings.json"}]
 
     storage = GoogleDriveStorage(cast(GoogleDriveClient, ListingClient()))
@@ -754,14 +845,21 @@ def test_drive_storage_rejects_missing_found_preference_id(
 def test_drive_storage_rejects_invalid_cached_folder_ids(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage rejects invalid cached folder ids."""
+
     class ListingClient:
+        """Provide the Listing Client test fixture."""
+
         def __init__(self, files: list[dict[str, object]]) -> None:
+            """Initialize the instance."""
             self.files = files
 
         def list_files(self, *_: object) -> list[dict[str, object]]:
+            """Perform the list files operation."""
             return self.files
 
         def create_file(self, *_: object) -> dict[str, object]:
+            """Perform the create file operation."""
             return {}
 
     existing = GoogleDriveStorage(
@@ -778,14 +876,21 @@ def test_drive_storage_rejects_invalid_cached_folder_ids(
 def test_drive_storage_rejects_missing_or_invalid_index_ids(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage rejects missing or invalid index ids."""
+
     class IndexClient:
+        """Provide the Index Client test fixture."""
+
         def __init__(self, files: list[dict[str, object]]) -> None:
+            """Initialize the instance."""
             self.files = files
 
         def list_files(self, *_: object) -> list[dict[str, object]]:
+            """Perform the list files operation."""
             return self.files
 
         def create_file(self, *_: object) -> dict[str, object]:
+            """Perform the create file operation."""
             return {}
 
     missing = GoogleDriveStorage(cast(GoogleDriveClient, IndexClient([])))
@@ -803,14 +908,21 @@ def test_drive_storage_rejects_missing_or_invalid_index_ids(
 def test_drive_storage_rebuild_skips_non_cycle_files_and_rejects_bad_cycle_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test rebuild filtering and malformed cycle metadata handling."""
+
     class RebuildClient:
+        """Provide the Rebuild Client test fixture."""
+
         def __init__(self, files: list[dict[str, object]]) -> None:
+            """Initialize the instance."""
             self.files = files
 
         def list_files(self, *_: object) -> list[dict[str, object]]:
+            """Perform the list files operation."""
             return self.files
 
         def download(self, _: str) -> bytes:
+            """Perform the download operation."""
             return Cycle("1", date(2026, 1, 1)).to_json().encode()
 
     skipped = GoogleDriveStorage(
@@ -845,6 +957,7 @@ def test_drive_storage_rebuild_skips_non_cycle_files_and_rejects_bad_cycle_metad
 def test_drive_storage_requires_initialized_index_for_saving(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Test drive storage requires initialized index for saving."""
     storage = GoogleDriveStorage(cast(GoogleDriveClient, MemoryDrive()))
     monkeypatch.setattr(GoogleDriveStorage, "_get_index", lambda *_: {})
 
@@ -853,11 +966,13 @@ def test_drive_storage_requires_initialized_index_for_saving(
 
 
 def test_drive_index_rejects_invalid_utf8() -> None:
+    """Test drive index rejects invalid utf8."""
     with pytest.raises(DriveStorageError, match="index is unreadable"):
         _parse_index(b"\xff")
 
 
 def test_drive_client_sends_access_token_as_bearer_auth() -> None:
+    """Test drive client sends access token as bearer auth."""
     headers_seen: list[dict[str, str]] = []
 
     def transport(
@@ -867,6 +982,7 @@ def test_drive_client_sends_access_token_as_bearer_auth() -> None:
         body: bytes | None,
         timeout: float,
     ) -> bytes:
+        """Perform the transport operation."""
         del method, url, body, timeout
         headers_seen.append(headers)
         return b'{"files":[]}'

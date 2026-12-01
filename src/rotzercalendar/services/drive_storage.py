@@ -6,6 +6,7 @@ import json
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import cast
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -35,6 +36,7 @@ class GoogleDriveClient:
     def __init__(
         self, access_token: str, transport: Transport | None = None, timeout: float = 20
     ) -> None:
+        """Initialize the instance."""
         if not access_token:
             raise ValueError("A Google Drive access token is required")
         self._access_token = access_token
@@ -48,6 +50,7 @@ class GoogleDriveClient:
         self._access_token = access_token
 
     def list_files(self, query: str, fields: str) -> list[dict[str, object]]:
+        """Perform the list files operation."""
         page_token: str | None = None
         files: list[dict[str, object]] = []
         while True:
@@ -70,6 +73,7 @@ class GoogleDriveClient:
             page_token = next_token
 
     def download(self, file_id: str) -> bytes:
+        """Perform the download operation."""
         url = f"{API_BASE}/files/{quote(file_id, safe='')}?alt=media"
         return self._request_bytes("GET", url)
 
@@ -80,6 +84,7 @@ class GoogleDriveClient:
         content: bytes | None = None,
         parent_id: str | None = None,
     ) -> dict[str, object]:
+        """Perform the create file operation."""
         metadata: dict[str, object] = {"name": name, "mimeType": mime_type}
         if parent_id is not None:
             metadata["parents"] = [parent_id]
@@ -113,6 +118,7 @@ class GoogleDriveClient:
         self._request_bytes("DELETE", f"{API_BASE}/files/{quote(file_id, safe='')}")
 
     def update_file(self, file_id: str, content: bytes) -> dict[str, object]:
+        """Perform the update file operation."""
         return self._request(
             "PATCH",
             f"{UPLOAD_BASE}/files/{quote(file_id, safe='')}?uploadType=media",
@@ -128,6 +134,7 @@ class GoogleDriveClient:
         body: bytes | None = None,
         content_type: str = "application/json",
     ) -> dict[str, object]:
+        """Perform the request operation."""
         if json_body is not None:
             body = json.dumps(json_body, ensure_ascii=False).encode("utf-8")
         response = self._request_bytes(method, url, body, content_type)
@@ -146,6 +153,7 @@ class GoogleDriveClient:
         body: bytes | None = None,
         content_type: str = _JSON_MIME_TYPE,
     ) -> bytes:
+        """Perform the request bytes operation."""
         headers = {
             "Authorization": f"Bearer {self._access_token}",
             "Accept": "application/json",
@@ -183,11 +191,13 @@ class GoogleDriveStorage:
     _preferences_id: str | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
+        """Initialize validated instance state."""
         self._folder_id = None
         self._index_id = None
         self._preferences_id = None
 
     def list_cycles(self) -> list[Cycle]:
+        """Perform the list cycles operation."""
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
         indexed_cycles = index["cycles"]
@@ -219,6 +229,7 @@ class GoogleDriveStorage:
         return sorted(cycles, key=lambda cycle: cycle.start_date)
 
     def save_cycle(self, cycle: Cycle) -> None:
+        """Perform the save cycle operation."""
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
         indexed_cycles = index["cycles"]
@@ -388,6 +399,7 @@ class GoogleDriveStorage:
         self.client.update_file(preferences_id, content)
 
     def _find_preferences_file(self, folder_id: str) -> str | None:
+        """Perform the find preferences file operation."""
         if self._preferences_id is not None:
             return self._preferences_id
         files = self.client.list_files(
@@ -404,6 +416,7 @@ class GoogleDriveStorage:
         return preferences_id
 
     def _ensure_folder(self) -> str:
+        """Perform the ensure folder operation."""
         if self._folder_id is not None:
             return self._folder_id
         files = self.client.list_files(
@@ -425,11 +438,13 @@ class GoogleDriveStorage:
         return folder_id
 
     def _clear_cached_file_ids(self) -> None:
+        """Perform the clear cached file ids operation."""
         self._folder_id = None
         self._index_id = None
         self._preferences_id = None
 
     def _get_index(self, folder_id: str) -> dict[str, object]:
+        """Perform the get index operation."""
         if self._index_id is not None:
             content = self.client.download(self._index_id)
             return _parse_index(content)
@@ -457,6 +472,7 @@ class GoogleDriveStorage:
         return _parse_index(self.client.download(index_id))
 
     def _rebuild_index(self, folder_id: str) -> dict[str, object]:
+        """Perform the rebuild index operation."""
         files = self.client.list_files(
             f"'{folder_id}' in parents and name contains 'cycle_' and trashed = false",
             "id,name",
@@ -490,6 +506,7 @@ class GoogleDriveStorage:
         return {"schema_version": 1, "cycles": indexed_cycles}
 
     def _save_index(self, folder_id: str, index: dict[str, object]) -> None:
+        """Perform the save index operation."""
         if self._index_id is None:
             self._get_index(folder_id)
         if self._index_id is None:
@@ -498,6 +515,7 @@ class GoogleDriveStorage:
 
 
 def _parse_index(content: bytes) -> dict[str, object]:
+    """Perform the parse index operation."""
     try:
         index = json.loads(content)
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
@@ -516,10 +534,12 @@ def _parse_index(content: bytes) -> dict[str, object]:
 
 
 def _encode_index(index: dict[str, object]) -> bytes:
+    """Perform the encode index operation."""
     return json.dumps(index, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
 def _is_app_managed_filename(filename: str) -> bool:
+    """Perform the is app managed filename operation."""
     if filename in {INDEX_NAME, PREFERENCES_NAME}:
         return True
     if filename.startswith("cycle_") and filename.endswith(".json"):
@@ -536,6 +556,7 @@ def _http_transport(
     body: bytes | None,
     timeout: float,
 ) -> bytes:
+    """Perform the http transport operation."""
     request = Request(url, data=body, headers=headers, method=method)
     with urlopen(request, timeout=timeout) as response:
-        return response.read()
+        return cast(bytes, response.read())
