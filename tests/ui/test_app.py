@@ -912,6 +912,45 @@ def test_observation_form_uses_drive_preferences_as_entry_defaults() -> None:
     assert site.value == TemperatureSite.VAGINA.value
 
 
+def test_temperature_stepper_adjusts_validates_and_clamps_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test temperature stepper adjustment, fallback, and bounds.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Fixture used to replace control updates.
+
+    Returns:
+        None: No value is returned.
+    """
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    temperature_input = ft.TextField(value="not-a-number")
+    monkeypatch.setattr(temperature_input, "update", lambda: None)
+
+    stepper = app._temperature_stepper(temperature_input)
+    minus = cast(ft.IconButton, stepper.controls[0])
+    plus = cast(ft.IconButton, stepper.controls[2])
+    event = cast(Event[ft.IconButton], None)
+
+    assert minus.on_click is not None
+    assert plus.on_click is not None
+    cast(Callable[[Event[ft.IconButton]], None], plus.on_click)(event)
+    assert temperature_input.value == "36,55"
+
+    temperature_input.value = "40,00"
+    cast(Callable[[Event[ft.IconButton]], None], plus.on_click)(event)
+    assert temperature_input.value == "40,00"
+
+    temperature_input.value = "35,50"
+    cast(Callable[[Event[ft.IconButton]], None], minus.on_click)(event)
+    assert temperature_input.value == "35,50"
+
+    temperature_input.value = "36,50"
+    cast(Callable[[Event[ft.IconButton]], None], minus.on_click)(event)
+    assert temperature_input.value == "36,45"
+
+
 def test_settings_save_persists_measurement_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

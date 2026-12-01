@@ -4,6 +4,7 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Increase application test coverage to 100% across all source modules.
 - Centralize shared application, comparison, Drive-folder, and UI/chart palette
   constants in `rotzercalendar.constants`.
 - Enforce Google-style parameter, return, and class-attribute sections through
