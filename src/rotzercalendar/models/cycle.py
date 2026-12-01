@@ -253,7 +253,11 @@ class Cycle:
                 raise ValueError("observations cannot be after the cycle end")
 
     def to_json(self) -> str:
-        """Serialize this cycle as versioned JSON."""
+        """Serialize this cycle as versioned JSON.
+
+        Returns:
+            str: Compact JSON representation of this cycle.
+        """
         return json.dumps(
             {
                 "schema_version": 1,
@@ -272,7 +276,14 @@ class Cycle:
 
     @classmethod
     def from_json(cls, serialized: str) -> Cycle:
-        """Deserialize a supported version of a cycle JSON document."""
+        """Deserialize a supported version of a cycle JSON document.
+
+        Args:
+            serialized (str): JSON document to parse.
+
+        Returns:
+            Cycle: Validated cycle represented by the document.
+        """
         try:
             data = json.loads(serialized)
         except (json.JSONDecodeError, TypeError) as error:

@@ -36,7 +36,14 @@ class GoogleDriveClient:
     def __init__(
         self, access_token: str, transport: Transport | None = None, timeout: float = 20
     ) -> None:
-        """Initialize the instance."""
+        """Initialize a Drive client.
+
+        Args:
+            access_token (str): OAuth access token sent with Drive requests.
+            transport (Transport | None): Optional request transport, primarily
+                for tests.
+            timeout (float): Request timeout in seconds.
+        """
         if not access_token:
             raise ValueError("A Google Drive access token is required")
         self._access_token = access_token
@@ -44,13 +51,25 @@ class GoogleDriveClient:
         self._timeout = timeout
 
     def set_access_token(self, access_token: str) -> None:
-        """Replace an expired token with the latest token supplied by OAuth."""
+        """Replace an expired token with the latest token supplied by OAuth.
+
+        Args:
+            access_token (str): Current OAuth access token.
+        """
         if not access_token:
             raise ValueError("A Google Drive access token is required")
         self._access_token = access_token
 
     def list_files(self, query: str, fields: str) -> list[dict[str, object]]:
-        """Perform the list files operation."""
+        """List all files matching a Drive query.
+
+        Args:
+            query (str): Google Drive query expression.
+            fields (str): Comma-separated file metadata fields to request.
+
+        Returns:
+            list[dict[str, object]]: Matching file metadata objects.
+        """
         page_token: str | None = None
         files: list[dict[str, object]] = []
         while True:
@@ -73,7 +92,14 @@ class GoogleDriveClient:
             page_token = next_token
 
     def download(self, file_id: str) -> bytes:
-        """Perform the download operation."""
+        """Download a Drive file's contents.
+
+        Args:
+            file_id (str): Google Drive file identifier.
+
+        Returns:
+            bytes: Raw downloaded file contents.
+        """
         url = f"{API_BASE}/files/{quote(file_id, safe='')}?alt=media"
         return self._request_bytes("GET", url)
 
@@ -84,7 +110,17 @@ class GoogleDriveClient:
         content: bytes | None = None,
         parent_id: str | None = None,
     ) -> dict[str, object]:
-        """Perform the create file operation."""
+        """Create a Drive file with optional content and parent folder.
+
+        Args:
+            name (str): Name assigned to the new file.
+            mime_type (str): MIME type of the file.
+            content (bytes | None): Optional content to upload.
+            parent_id (str | None): Optional parent folder identifier.
+
+        Returns:
+            dict[str, object]: Metadata returned by Google Drive.
+        """
         metadata: dict[str, object] = {"name": name, "mimeType": mime_type}
         if parent_id is not None:
             metadata["parents"] = [parent_id]
@@ -114,11 +150,23 @@ class GoogleDriveClient:
         )
 
     def delete_file(self, file_id: str) -> None:
-        """Permanently delete a file the app is authorized to manage."""
+        """Permanently delete a file the app is authorized to manage.
+
+        Args:
+            file_id (str): Google Drive file identifier to delete.
+        """
         self._request_bytes("DELETE", f"{API_BASE}/files/{quote(file_id, safe='')}")
 
     def update_file(self, file_id: str, content: bytes) -> dict[str, object]:
-        """Perform the update file operation."""
+        """Replace a Drive file's contents.
+
+        Args:
+            file_id (str): Google Drive file identifier.
+            content (bytes): Replacement file contents.
+
+        Returns:
+            dict[str, object]: Metadata returned by Google Drive.
+        """
         return self._request(
             "PATCH",
             f"{UPLOAD_BASE}/files/{quote(file_id, safe='')}?uploadType=media",
@@ -197,7 +245,11 @@ class GoogleDriveStorage:
         self._preferences_id = None
 
     def list_cycles(self) -> list[Cycle]:
-        """Perform the list cycles operation."""
+        """Load and validate cycles referenced by the Drive index.
+
+        Returns:
+            list[Cycle]: Cycles sorted by their start date.
+        """
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
         indexed_cycles = index["cycles"]
@@ -229,7 +281,11 @@ class GoogleDriveStorage:
         return sorted(cycles, key=lambda cycle: cycle.start_date)
 
     def save_cycle(self, cycle: Cycle) -> None:
-        """Perform the save cycle operation."""
+        """Create or update a cycle file and its index entry.
+
+        Args:
+            cycle (Cycle): Cycle to persist.
+        """
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
         indexed_cycles = index["cycles"]
@@ -269,7 +325,11 @@ class GoogleDriveStorage:
         self._save_index(folder_id, index)
 
     def delete_cycle(self, cycle_id: str) -> None:
-        """Permanently delete one cycle file and remove it from the Drive index."""
+        """Permanently delete one cycle file and remove its index entry.
+
+        Args:
+            cycle_id (str): Identifier of the cycle to delete.
+        """
         folder_id = self._ensure_folder()
         index = self._get_index(folder_id)
         indexed_cycles = index["cycles"]
@@ -311,11 +371,21 @@ class GoogleDriveStorage:
             ) from error
 
     def save_export(self, filename: str, mime_type: str, content: bytes) -> None:
-        """Upload an export into the app's Drive folder."""
+        """Upload an export into the app's Drive folder.
+
+        Args:
+            filename (str): Name assigned to the exported file.
+            mime_type (str): MIME type of the exported content.
+            content (bytes): Encoded export contents.
+        """
         self.client.create_file(filename, mime_type, content, self._ensure_folder())
 
     def delete_app_data(self) -> int:
-        """Delete app-managed files and remove the folder when it is empty."""
+        """Delete app-managed files and remove the folder when it is empty.
+
+        Returns:
+            int: Number of app-managed files deleted.
+        """
         folders = self.client.list_files(
             "name = 'Karta_Rotzera_NPR' and "
             "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
@@ -364,7 +434,11 @@ class GoogleDriveStorage:
         return deleted_count
 
     def load_preferences(self) -> UserPreferences:
-        """Load user preferences from Drive, returning defaults if not yet saved."""
+        """Load preferences from Drive, or return defaults if none are saved.
+
+        Returns:
+            UserPreferences: Validated preferences for the current user.
+        """
         folder_id = self._ensure_folder()
         preferences_id = self._find_preferences_file(folder_id)
         if preferences_id is None:
@@ -378,7 +452,11 @@ class GoogleDriveStorage:
             ) from error
 
     def save_preferences(self, preferences: UserPreferences) -> None:
-        """Create or update the settings JSON file in the user's Drive folder."""
+        """Create or update the settings JSON file in the user's Drive folder.
+
+        Args:
+            preferences (UserPreferences): Preferences to persist.
+        """
         folder_id = self._ensure_folder()
         content = preferences.to_json().encode("utf-8")
         preferences_id = self._find_preferences_file(folder_id)

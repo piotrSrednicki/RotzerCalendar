@@ -13,7 +13,16 @@ def upsert_observation(
     observation: DailyObservation,
     replacing_date: DailyObservation | None = None,
 ) -> Cycle:
-    """Create or edit one daily entry without losing other observations."""
+    """Create or edit one daily entry without losing other observations.
+
+    Args:
+        cycle (Cycle): Cycle whose saved observations are being updated.
+        observation (DailyObservation): New or edited daily observation.
+        replacing_date (DailyObservation | None): Existing entry being moved, if any.
+
+    Returns:
+        Cycle: Updated cycle with observations sorted by date.
+    """
     if replacing_date is not None:
         saved_dates = {item.observed_on for item in cycle.observations}
         if replacing_date.observed_on not in saved_dates:
@@ -43,7 +52,17 @@ def upsert_observation(
 def start_cycle(
     cycles: list[Cycle], first_observation: DailyObservation
 ) -> tuple[Cycle, Cycle | None]:
-    """Build a new bleeding-started cycle and optionally close the prior one."""
+    """Build a new bleeding-started cycle and optionally close the prior one.
+
+    Args:
+        cycles (list[Cycle]): Existing cycles used to choose the next identifier
+            and identify the current open cycle.
+        first_observation (DailyObservation): First bleeding observation of the
+            new cycle.
+
+    Returns:
+        tuple[Cycle, Cycle | None]: New cycle and the closed prior cycle, if any.
+    """
     if first_observation.bleeding is Bleeding.NONE:
         raise ValueError("A new cycle must start with a bleeding observation.")
 

@@ -24,7 +24,7 @@ repos:
         stages: [pre-commit, pre-push]
       - id: pydoclint-flake8
         name: pydoclint (Flake8 plugin)
-        entry: uv run flake8 --allow-init-docstring=True --select=DOC,D100,D101,D102,D103,D104,D105,D107,D419 src tests
+        entry: uv run flake8 --allow-init-docstring=True --style=google --arg-type-hints-in-docstring=True --skip-checking-short-docstrings=False --skip-checking-private-functions=True --check-class-attributes=False --skip-checking-raises=True --select=DOC,D100,D101,D102,D103,D104,D105,D107,D419 src
         language: system
         pass_filenames: false
         always_run: true

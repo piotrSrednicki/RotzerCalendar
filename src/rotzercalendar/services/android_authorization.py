@@ -27,7 +27,11 @@ def _native_exception_types(jnius: ModuleType) -> tuple[type[BaseException], ...
 
 
 async def authorize_drive_access() -> str:
-    """Request a Drive access token through Google's native Android API."""
+    """Request a Drive access token through Google's native Android API.
+
+    Returns:
+        str: OAuth access token authorized for Google Drive.
+    """
     try:
         jnius = import_module("jnius")
     except ImportError as error:

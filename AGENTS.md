@@ -8,6 +8,9 @@
   Use type annotations for new functions and APIs.
 - Add docstrings to every module, class, function, method, nested helper, and
   test declaration. Do not add empty or placeholder docstrings.
+- Document parameter names and types and return types for public source
+  callables using Google-style sections. Pydoclint enforces those structures;
+  Ruff enforces docstring presence for all source and test declarations.
 - Use strict mypy configuration from `pyproject.toml` and pytest configuration
   from its `[tool.pytest.ini_options]` section.
 - Use Loguru (`loguru.logger`) for application logging when logging is needed.

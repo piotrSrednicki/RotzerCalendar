@@ -7,7 +7,11 @@ from rotzercalendar.ui.app import main as create_app
 
 
 def main(page: ft.Page) -> None:
-    """Run the RotzerCalendar page."""
+    """Run the RotzerCalendar page.
+
+    Args:
+        page (ft.Page): Flet page to populate with the application.
+    """
     create_app(page)
 
 

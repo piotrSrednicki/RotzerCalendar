@@ -120,7 +120,12 @@ environment.
 - Keep application code under `src/rotzercalendar/` and pytest tests under
   `tests/`.
 - Add Google-style docstrings to every module, class, function, method, and test
-  declaration. Ruff D rules and pydoclint/Flake8 enforce this in Git hooks.
+  declaration. Ruff D rules and pydoclint/Flake8 enforce docstring presence;
+  for non-private source APIs, pydoclint also requires Google-style parameter
+  descriptions with type hints and matching return sections. Keep class
+  attributes described in the class summary and document raised exceptions
+  where useful; those checks are intentionally not required by the current
+  pydoclint policy.
 - Use type annotations for new functions and APIs. Strict mypy configuration is
   in `pyproject.toml`.
 - Use Loguru (`loguru.logger`) for application logging when needed.

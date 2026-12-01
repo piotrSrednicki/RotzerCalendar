@@ -31,7 +31,11 @@ class UserPreferences:
             raise TypeError("default_temperature_site must be a TemperatureSite")
 
     def to_json(self) -> str:
-        """Serialize preferences using a versioned JSON representation."""
+        """Serialize preferences using a versioned JSON representation.
+
+        Returns:
+            str: Compact JSON representation of these preferences.
+        """
         return json.dumps(
             {
                 "schema_version": 1,
@@ -46,7 +50,14 @@ class UserPreferences:
 
     @classmethod
     def from_json(cls, content: str) -> Self:
-        """Parse and validate a serialized preferences document."""
+        """Parse and validate a serialized preferences document.
+
+        Args:
+            content (str): JSON settings document to parse.
+
+        Returns:
+            Self: Validated preferences represented by the document.
+        """
         try:
             data = json.loads(content)
         except json.JSONDecodeError as error:

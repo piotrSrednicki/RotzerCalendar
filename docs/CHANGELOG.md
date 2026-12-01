@@ -4,6 +4,8 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Require Google-style parameter/type and return sections for documented public
+  source APIs through pydoclint.
 - Document native plugin source tracking and generated build-output ignore rules.
 - Update AGENTS.md for docstring enforcement, strict pytest/mypy configuration,
   native plugin conventions, and port 8000.

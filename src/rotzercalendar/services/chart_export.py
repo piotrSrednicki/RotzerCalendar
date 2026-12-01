@@ -51,11 +51,23 @@ class CycleChartExporter:
     """Render a cycle's recorded temperatures and observation markers."""
 
     def __init__(self, font_path: Path | None = None) -> None:
-        """Initialize the instance."""
+        """Initialize the chart renderer.
+
+        Args:
+            font_path (Path | None): Font file path, or ``None`` to locate the
+                bundled font.
+        """
         self._font_path = font_path or _default_font_path()
 
     def to_png(self, cycle: Cycle) -> bytes:
-        """Return a PNG chart of recorded temperatures and observations."""
+        """Return a PNG chart of recorded temperatures and observations.
+
+        Args:
+            cycle (Cycle): Cycle to render.
+
+        Returns:
+            bytes: Encoded PNG image.
+        """
         try:
             font = ImageFont.truetype(str(self._font_path), 25)
             title_font = ImageFont.truetype(str(self._font_path), 38)
@@ -72,7 +84,14 @@ class CycleChartExporter:
             ) from error
 
     def to_pdf(self, cycle: Cycle) -> bytes:
-        """Return a PDF chart of recorded temperatures and observations."""
+        """Return a PDF chart of recorded temperatures and observations.
+
+        Args:
+            cycle (Cycle): Cycle to render.
+
+        Returns:
+            bytes: Encoded PDF document.
+        """
         try:
             pdfmetrics.registerFont(TTFont(_FONT_NAME, str(self._font_path)))
             buffer = BytesIO()
@@ -87,7 +106,14 @@ class CycleChartExporter:
             ) from error
 
     def to_png_collection(self, cycles: list[Cycle]) -> bytes:
-        """Return one PNG containing one chart per cycle."""
+        """Return one PNG containing one chart per cycle.
+
+        Args:
+            cycles (list[Cycle]): Cycles to render from top to bottom.
+
+        Returns:
+            bytes: Encoded PNG image containing all cycle charts.
+        """
         if not cycles:
             raise ChartExportError("Select at least one cycle to export.")
         rendered = [Image.open(BytesIO(self.to_png(cycle))) for cycle in cycles]
@@ -103,7 +129,14 @@ class CycleChartExporter:
                 chart.close()
 
     def to_pdf_collection(self, cycles: list[Cycle]) -> bytes:
-        """Return one multipage PDF containing one chart per cycle."""
+        """Return one multipage PDF containing one chart per cycle.
+
+        Args:
+            cycles (list[Cycle]): Cycles to render, one per PDF page.
+
+        Returns:
+            bytes: Encoded multipage PDF document.
+        """
         if not cycles:
             raise ChartExportError("Select at least one cycle to export.")
         try:
@@ -121,7 +154,16 @@ class CycleChartExporter:
             ) from error
 
     def to_comparison_png(self, cycles: list[Cycle], alignment: str) -> bytes:
-        """Return one overlay chart aligned by cycle day or a marked mucus peak."""
+        """Return an overlay chart aligned by cycle day or marked mucus peak.
+
+        Args:
+            cycles (list[Cycle]): Two or three cycles to compare.
+            alignment (str): Comparison anchor, either ``cycle_day`` or
+                ``mucus_peak``.
+
+        Returns:
+            bytes: Encoded PNG comparison chart.
+        """
         if not _MIN_COMPARE_CYCLES <= len(cycles) <= _MAX_COMPARE_CYCLES:
             raise ChartExportError("Choose two or three cycles to compare.")
         if alignment not in {"cycle_day", "mucus_peak"}:
@@ -176,7 +218,15 @@ class CycleChartExporter:
             )
 
         def chart_day(cycle: Cycle, observed_on: date) -> int:
-            """Perform the chart day operation."""
+            """Return the horizontal comparison day for one observation.
+
+            Args:
+                cycle (Cycle): Cycle containing the observation.
+                observed_on (date): Date of the observation to position.
+
+            Returns:
+                int: Day offset from the cycle start or its marked peak.
+            """
             day = (observed_on - cycle.start_date).days
             return day - offsets[cycle.cycle_id] if alignment == "mucus_peak" else day
 

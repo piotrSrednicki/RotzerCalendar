@@ -137,7 +137,11 @@ class RotzerCalendarApp:
     """App-level state and view handlers; clinical rule calculations are absent."""
 
     def __init__(self, page: ft.Page) -> None:
-        """Initialize the instance."""
+        """Initialize the application state and configure its Flet page.
+
+        Args:
+            page (ft.Page): Flet page used to render the application.
+        """
         self.page = page
         self.provider = _google_provider()
         self.storage: GoogleDriveStorage | None = None
@@ -2173,5 +2177,9 @@ class RotzerCalendarApp:
 
 
 def main(page: ft.Page) -> None:
-    """Create the RotzerCalendar application for a Flet page."""
+    """Create the RotzerCalendar application for a Flet page.
+
+    Args:
+        page (ft.Page): Flet page on which to create the application.
+    """
     RotzerCalendarApp(page)
