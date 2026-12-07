@@ -1,12 +1,12 @@
 """Tests for test app."""
 
 import asyncio
-from collections.abc import Callable
-from datetime import date, datetime, time, timezone
+from collections.abc import Callable, Coroutine
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import flet as ft
 import pytest
@@ -31,6 +31,9 @@ from rotzercalendar.ui.app import RotzerCalendarApp
 
 _EMPTY_STATE_CONTROL_COUNT = 3
 _HISTORY_EMPTY_CONTROL_COUNT = 4
+_RECENT_TILE_COUNT = 10
+_SAMPLE_OBSERVATION_COUNT = 12
+_DETAIL_LIST_CONTROL_COUNT = 2
 _TWO_CYCLES = 2
 _SECOND_TAB = 1
 
@@ -123,8 +126,14 @@ class FakePage:
             None: No value is returned.
         """
         result = handler(*args)
-        if asyncio.iscoroutine(result):
+        if not asyncio.iscoroutine(result):
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
             asyncio.run(result)
+        else:
+            loop.create_task(result)
 
     async def login(
         self,
@@ -291,22 +300,30 @@ def _observation_form(
     )
 
 
+@pytest.fixture
+def fake_page_app() -> tuple[FakePage, RotzerCalendarApp]:
+    """Create a fresh fake page and application pair.
+
+    Returns:
+        tuple[FakePage, RotzerCalendarApp]: Isolated UI test dependencies.
+    """
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    return page, app
+
+
 def test_app_renders_drive_onboarding_without_oauth_config(
-    monkeypatch: pytest.MonkeyPatch,
+    fake_page_app: tuple[FakePage, RotzerCalendarApp],
 ) -> None:
     """Test app renders drive onboarding without oauth config.
 
     Args:
-        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
+        fake_page_app (tuple[FakePage, RotzerCalendarApp]): Fresh UI test pair.
 
     Returns:
         None: No value is returned.
     """
-    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
-    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
-    page = FakePage()
-
-    RotzerCalendarApp(cast(ft.Page, page))
+    page, _ = fake_page_app
 
     assert len(page.controls) == 1
     assert isinstance(page.controls[0], ft.Container)
@@ -332,19 +349,12 @@ def test_ui_main_creates_app_for_page() -> None:
     assert "docs/DEVELOPMENT.md" in setup_message.value
 
 
-def test_desktop_sign_in_without_oauth_config_explains_local_setup(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_desktop_sign_in_without_oauth_config_explains_local_setup() -> None:
     """Test desktop sign in without oauth config explains local setup.
-
-    Args:
-        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
 
     Returns:
         None: No value is returned.
     """
-    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
-    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.disclaimer_accepted = True
@@ -357,18 +367,16 @@ def test_desktop_sign_in_without_oauth_config_explains_local_setup(
 
 
 def test_desktop_sign_in_starts_google_authorization(
-    monkeypatch: pytest.MonkeyPatch,
+    configured_oauth_environment: None,
 ) -> None:
     """Test desktop sign in starts google authorization.
 
     Args:
-        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
+        configured_oauth_environment (None): Desktop OAuth environment fixture.
 
     Returns:
         None: No value is returned.
     """
-    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test.apps.googleusercontent.com")
-    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
     page = FakePage()
     app = RotzerCalendarApp(cast(ft.Page, page))
     app.disclaimer_accepted = True
@@ -380,18 +388,16 @@ def test_desktop_sign_in_starts_google_authorization(
 
 
 def test_desktop_sign_in_shows_oauth_start_error_details(
-    monkeypatch: pytest.MonkeyPatch,
+    configured_oauth_environment: None,
 ) -> None:
     """Test desktop sign in shows oauth start error details.
 
     Args:
-        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
+        configured_oauth_environment (None): Desktop OAuth environment fixture.
 
     Returns:
         None: No value is returned.
     """
-    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_ID", "test.apps.googleusercontent.com")
-    monkeypatch.setenv("GOOGLE_OAUTH_CLIENT_SECRET", "test-secret")
     page = FakePage()
     page.login_error = RuntimeError("authorization service unavailable")
     app = RotzerCalendarApp(cast(ft.Page, page))
@@ -541,19 +547,12 @@ def test_logout_clears_the_entire_drive_session() -> None:
     assert app.last_drive_access is None
 
 
-def test_android_onboarding_does_not_request_oauth_client_secret(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_android_onboarding_does_not_request_oauth_client_secret() -> None:
     """Test android onboarding does not request oauth client secret.
-
-    Args:
-        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
 
     Returns:
         None: No value is returned.
     """
-    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
-    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
     page = FakePage()
     page.platform = ft.PagePlatform.ANDROID
 
@@ -620,7 +619,7 @@ def test_empty_chart_shows_clearly_labeled_illustrative_graph() -> None:
     chart_view = app._chart_view()
     assert isinstance(chart_view, ft.Container)
     content = chart_view.content
-    assert isinstance(content, ft.Column)
+    assert isinstance(content, ft.ListView)
     assert isinstance(content.controls[1], ft.Text)
     assert "cycle_1.json" in content.controls[1].value
 
@@ -631,9 +630,415 @@ def test_empty_chart_shows_clearly_labeled_illustrative_graph() -> None:
     chart_column = card_container.content
     assert isinstance(chart_column, ft.Column)
     graph = chart_column.controls[1]
-    assert isinstance(graph, ft.Image)
-    assert graph.src
+    assert isinstance(graph, ft.Container)
+    assert isinstance(graph.content, ft.Image)
+    assert graph.content.src
     assert not app.cycles
+
+
+def test_logged_in_rerender_reuses_page_shell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test logged-in rerenders replace content without rebuilding page shell.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to observe page updates.
+
+    Returns:
+        None: No value is returned.
+    """
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    clean_calls: list[None] = []
+    original_clean = page.clean
+
+    def track_clean() -> None:
+        """Record page cleanup calls and perform the original cleanup.
+
+        Returns:
+            None: No value is returned.
+        """
+        clean_calls.append(None)
+        original_clean()
+
+    monkeypatch.setattr(page, "clean", track_clean)
+    app.storage = cast(GoogleDriveStorage, MemoryAppStorage())
+    app.selected_tab = 3
+    app._render()
+    shell = page.controls[0]
+    navigation_bar = page.navigation_bar
+    initial_clean_calls = len(clean_calls)
+
+    app.selected_tab = 1
+    app._render()
+
+    assert page.controls[0] is shell
+    assert page.navigation_bar is navigation_bar
+    assert isinstance(navigation_bar, ft.NavigationBar)
+    assert navigation_bar.selected_index == 1
+    assert len(clean_calls) == initial_clean_calls
+
+
+@pytest.mark.parametrize("render_count", [1, 2])
+def test_chart_image_cache_reuses_unchanged_cycle(
+    render_count: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test chart image cache reuses unchanged cycle rendering.
+
+    Args:
+        render_count (int): Number of repeated chart builds to request.
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
+
+    Returns:
+        None: No value is returned.
+    """
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle(
+        "cached",
+        date(2026, 1, 1),
+        observations=(DailyObservation(observed_on=date(2026, 1, 1)),),
+    )
+    calls: list[str] = []
+
+    def fake_to_png(rendered_cycle: Cycle) -> bytes:
+        """Return a small fake PNG and record its cycle identifier.
+
+        Args:
+            rendered_cycle (Cycle): Cycle selected for rendering.
+
+        Returns:
+            bytes: Encoded fake PNG content.
+        """
+        calls.append(rendered_cycle.cycle_id)
+        return b"png"
+
+    monkeypatch.setattr(app.exporter, "to_png", fake_to_png)
+
+    for _ in range(render_count):
+        app._chart_image(cycle, interactive=False)
+
+    assert calls == ["cached"]
+
+
+def test_chart_image_cache_evicts_least_recently_used_cycle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test chart image cache evicts its least recently used entry.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch cache size.
+
+    Returns:
+        None: No value is returned.
+    """
+    monkeypatch.setattr(app_module, "_MAX_CACHED_CYCLE_CHARTS", 2)
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+    cycles = [
+        Cycle(cycle_id, date(2026, 1, index + 1))
+        for index, cycle_id in enumerate("abc")
+    ]
+    calls: list[str] = []
+
+    def fake_to_png(cycle: Cycle) -> bytes:
+        """Return fake chart bytes and record the rendered cycle.
+
+        Args:
+            cycle (Cycle): Cycle selected for rendering.
+
+        Returns:
+            bytes: Encoded fake PNG content.
+        """
+        calls.append(cycle.cycle_id)
+        return cycle.cycle_id.encode()
+
+    monkeypatch.setattr(app.exporter, "to_png", fake_to_png)
+
+    app._chart_image(cycles[0], interactive=False)
+    app._chart_image(cycles[1], interactive=False)
+    app._chart_image(cycles[0], interactive=False)
+    app._chart_image(cycles[2], interactive=False)
+    app._chart_image(cycles[0], interactive=False)
+    app._chart_image(cycles[1], interactive=False)
+
+    assert calls == ["a", "b", "c", "b"]
+
+
+def test_comparison_chart_cache_reuses_unchanged_cycles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test comparison cache reuses a chart for unchanged cycles.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to replace rendering.
+
+    Returns:
+        None: No value is returned.
+    """
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+    app.cycles = [
+        Cycle("first", date(2026, 1, 1)),
+        Cycle("second", date(2026, 2, 1)),
+    ]
+    app.comparison_cycle_ids = ["first", "second"]
+    calls: list[tuple[str, ...]] = []
+
+    def fake_to_comparison_png(cycles: list[Cycle], alignment: str) -> bytes:
+        """Return fake comparison bytes and record the selected cycles.
+
+        Args:
+            cycles (list[Cycle]): Cycles selected for comparison.
+            alignment (str): Alignment applied to the comparison chart.
+
+        Returns:
+            bytes: Encoded fake PNG content.
+        """
+        calls.append(tuple(cycle.cycle_id for cycle in cycles))
+        return alignment.encode()
+
+    monkeypatch.setattr(app.exporter, "to_comparison_png", fake_to_comparison_png)
+
+    app._comparison_view()
+    app._comparison_view()
+
+    assert calls == [("first", "second")]
+
+
+def test_comparison_chart_cache_evicts_least_recently_used_entry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test comparison cache evicts its least recently used entry.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch cache size.
+
+    Returns:
+        None: No value is returned.
+    """
+    monkeypatch.setattr(app_module, "_MAX_CACHED_COMPARISON_CHARTS", 2)
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+    cycles = [
+        Cycle(cycle_id, date(2026, 1, index + 1))
+        for index, cycle_id in enumerate("abcd")
+    ]
+    calls: list[tuple[str, ...]] = []
+
+    def fake_to_comparison_png(selected: list[Cycle], alignment: str) -> bytes:
+        """Return fake comparison bytes and record the selected cycles.
+
+        Args:
+            selected (list[Cycle]): Cycles selected for comparison.
+            alignment (str): Alignment applied to the comparison chart.
+
+        Returns:
+            bytes: Encoded fake PNG content.
+        """
+        calls.append(tuple(cycle.cycle_id for cycle in selected))
+        return alignment.encode()
+
+    monkeypatch.setattr(app.exporter, "to_comparison_png", fake_to_comparison_png)
+
+    app._comparison_chart_image(cycles[:2])
+    app._comparison_chart_image(cycles[1:3])
+    app._comparison_chart_image(cycles[:2])
+    app._comparison_chart_image(cycles[2:4])
+    app._comparison_chart_image(cycles[1:3])
+
+    assert calls == [("a", "b"), ("b", "c"), ("c", "d"), ("b", "c")]
+
+
+@pytest.mark.parametrize("render_fails", [False, True])
+def test_cycle_chart_miss_renders_asynchronously(
+    render_fails: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test cycle chart misses render in a worker and report failures.
+
+    Args:
+        render_fails (bool): Whether the mocked renderer raises an error.
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to replace rendering.
+
+    Returns:
+        None: No value is returned.
+    """
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycle = Cycle("async", date(2026, 1, 1))
+    render_calls: list[str] = []
+    queued: list[Callable[[], Coroutine[Any, Any, None]]] = []
+
+    def fake_to_png(rendered_cycle: Cycle) -> bytes:
+        """Return fake chart bytes or raise a configured rendering error.
+
+        Args:
+            rendered_cycle (Cycle): Cycle selected for rendering.
+
+        Returns:
+            bytes: Encoded fake PNG content.
+
+        Raises:
+            app_module.ChartExportError: If the test configures rendering failure.
+        """
+        render_calls.append(rendered_cycle.cycle_id)
+        if render_fails:
+            raise app_module.ChartExportError("render failed")
+        return b"png"
+
+    def capture_task(
+        handler: Callable[..., Coroutine[Any, Any, None]], *args: object
+    ) -> None:
+        """Capture the requested coroutine for explicit test execution.
+
+        Args:
+            handler (Callable[..., Coroutine[Any, Any, None]]): Coroutine handler
+                scheduled by the page.
+            *args (object): Arguments passed to the coroutine handler.
+
+        Returns:
+            None: No value is returned.
+        """
+
+        async def invoke() -> None:
+            """Invoke the queued page task.
+
+            Returns:
+                None: No value is returned.
+            """
+            await handler(*args)
+
+        queued.append(invoke)
+
+    monkeypatch.setattr(app.exporter, "to_png", fake_to_png)
+    monkeypatch.setattr(page, "run_task", capture_task, raising=False)
+    chart = app._chart_image(cycle, interactive=False)
+    second_chart = app._chart_image(cycle, interactive=False)
+
+    assert isinstance(chart, ft.Container)
+    assert isinstance(chart.content, ft.ProgressRing)
+    assert render_calls == []
+    assert isinstance(second_chart, ft.Container)
+    assert len(queued) == _TWO_CYCLES
+
+    async def run_queued_tasks() -> None:
+        """Run both scheduled chart tasks concurrently.
+
+        Returns:
+            None: No value is returned.
+        """
+        await asyncio.gather(queued[0](), queued[1]())
+
+    asyncio.run(run_queued_tasks())
+
+    assert render_calls == ["async"]
+    if render_fails:
+        assert isinstance(chart.content, ft.Text)
+        assert "Wykres jest niedostępny" in chart.content.value
+        assert isinstance(second_chart.content, ft.Text)
+    else:
+        assert isinstance(chart.content, ft.Image)
+        assert isinstance(second_chart.content, ft.Image)
+        assert app._chart_cache[cycle] == b"png"
+
+
+@pytest.mark.parametrize("render_fails", [False, True])
+def test_comparison_chart_miss_renders_asynchronously(
+    render_fails: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test comparison chart misses render in a worker and report failures.
+
+    Args:
+        render_fails (bool): Whether the mocked renderer raises an error.
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to replace rendering.
+
+    Returns:
+        None: No value is returned.
+    """
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    cycles = [
+        Cycle("first", date(2026, 1, 1)),
+        Cycle("second", date(2026, 2, 1)),
+    ]
+    render_calls: list[tuple[str, ...]] = []
+    queued: list[Callable[[], Coroutine[Any, Any, None]]] = []
+
+    def fake_to_comparison_png(selected: list[Cycle], alignment: str) -> bytes:
+        """Return fake comparison bytes or raise a configured rendering error.
+
+        Args:
+            selected (list[Cycle]): Cycles selected for comparison.
+            alignment (str): Alignment applied to the comparison chart.
+
+        Returns:
+            bytes: Encoded fake PNG content.
+
+        Raises:
+            app_module.ChartExportError: If the test configures rendering failure.
+        """
+        render_calls.append(tuple(cycle.cycle_id for cycle in selected))
+        if render_fails:
+            raise app_module.ChartExportError("comparison failed")
+        return alignment.encode()
+
+    def capture_task(
+        handler: Callable[..., Coroutine[Any, Any, None]], *args: object
+    ) -> None:
+        """Capture the requested coroutine for explicit test execution.
+
+        Args:
+            handler (Callable[..., Coroutine[Any, Any, None]]): Coroutine handler
+                scheduled by the page.
+            *args (object): Arguments passed to the coroutine handler.
+
+        Returns:
+            None: No value is returned.
+        """
+
+        async def invoke() -> None:
+            """Invoke the queued page task.
+
+            Returns:
+                None: No value is returned.
+            """
+            await handler(*args)
+
+        queued.append(invoke)
+
+    monkeypatch.setattr(app.exporter, "to_comparison_png", fake_to_comparison_png)
+    monkeypatch.setattr(page, "run_task", capture_task, raising=False)
+    chart = app._comparison_chart_image(cycles)
+    second_chart = app._comparison_chart_image(cycles)
+
+    assert isinstance(chart, ft.Container)
+    assert isinstance(chart.content, ft.ProgressRing)
+    assert render_calls == []
+    assert isinstance(second_chart, ft.Container)
+    assert len(queued) == _TWO_CYCLES
+
+    async def run_queued_tasks() -> None:
+        """Run both scheduled comparison tasks concurrently.
+
+        Returns:
+            None: No value is returned.
+        """
+        await asyncio.gather(queued[0](), queued[1]())
+
+    asyncio.run(run_queued_tasks())
+
+    assert render_calls == [("first", "second")]
+    if render_fails:
+        assert isinstance(chart.content, ft.Text)
+        assert "comparison failed" in chart.content.value
+        assert isinstance(second_chart.content, ft.Text)
+    else:
+        assert isinstance(chart.content, ft.Image)
+        assert isinstance(second_chart.content, ft.Image)
+        assert (
+            app._comparison_chart_cache[(tuple(cycles), app.comparison_alignment)]
+            == b"cycle_day"
+        )
 
 
 def test_illustrative_chart_cycle_loads_cycle_1_json(
@@ -776,6 +1181,160 @@ def test_chart_observation_rows_show_raw_recorded_values_and_disturbances() -> N
     assert "Notatka testowa" in text
 
 
+def test_observation_helpers_reuse_ordered_history_for_both_presentations() -> None:
+    """Test observation rows and tiles preserve the shared chronological order.
+
+    Returns:
+        None: No value is returned.
+    """
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+    first_day = DailyObservation(observed_on=date(2026, 1, 1))
+    second_day = DailyObservation(observed_on=date(2026, 1, 2))
+    cycle = Cycle(
+        "1",
+        date(2026, 1, 1),
+        observations=(second_day, first_day),
+    )
+    ordered_observations = (first_day, second_day)
+
+    rows = app._observation_rows(cycle, ordered_observations)
+    row_dates: list[str] = []
+    observation_row = rows[1]
+    assert isinstance(observation_row, ft.Row)
+    for card in observation_row.controls:
+        assert isinstance(card, ft.Card)
+        assert isinstance(card.content, ft.Container)
+        details = card.content.content
+        assert isinstance(details, ft.Column)
+        date_label = details.controls[0]
+        assert isinstance(date_label, ft.Text)
+        row_dates.append(date_label.value)
+
+    tiles = app._observation_tiles(cycle, ordered_observations)
+    tile_dates: list[str] = []
+    for tile in tiles:
+        assert isinstance(tile, ft.Card)
+        assert isinstance(tile.content, ft.Container)
+        list_tile = tile.content.content
+        assert isinstance(list_tile, ft.ListTile)
+        assert isinstance(list_tile.title, ft.Text)
+        tile_dates.append(list_tile.title.value)
+
+    assert row_dates == ["Dzień 1 · 01.01.2026", "Dzień 2 · 02.01.2026"]
+    assert tile_dates == ["2026-01-02", "2026-01-01"]
+
+
+def test_observation_rows_show_empty_state_without_history() -> None:
+    """Test observation details explain when the cycle has no entries.
+
+    Returns:
+        None: No value is returned.
+    """
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+
+    rows = app._observation_rows(Cycle("empty", date(2026, 1, 1)))
+
+    assert len(rows) == 1
+    assert isinstance(rows[0], ft.Text)
+    assert "Zapisz obserwację" in rows[0].value
+
+
+def test_chart_view_limits_initial_history_to_recent_entries() -> None:
+    """Test chart view builds only the most recent observation tiles initially.
+
+    Returns:
+        None: No value is returned.
+    """
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+    observations = tuple(
+        DailyObservation(observed_on=date(2026, 1, 1) + timedelta(days=day))
+        for day in range(_SAMPLE_OBSERVATION_COUNT)
+    )
+    cycle = Cycle("1", date(2026, 1, 1), observations=observations)
+    app.cycles = [cycle]
+    app.active_cycle_id = cycle.cycle_id
+    app._chart_cache[cycle] = b"cached chart"
+
+    chart_view = app._chart_view()
+
+    assert isinstance(chart_view, ft.Container)
+    assert isinstance(chart_view.content, ft.ListView)
+    controls = chart_view.content.controls
+    recent_tiles = controls[6 : 6 + _RECENT_TILE_COUNT]
+    assert len(recent_tiles) == _RECENT_TILE_COUNT
+    tile_dates: list[str] = []
+    for tile in recent_tiles:
+        assert isinstance(tile, ft.Card)
+        assert isinstance(tile.content, ft.Container)
+        list_tile = tile.content.content
+        assert isinstance(list_tile, ft.ListTile)
+        assert isinstance(list_tile.title, ft.Text)
+        tile_dates.append(list_tile.title.value)
+    assert tile_dates == [
+        (date(2026, 1, 1) + timedelta(days=day)).isoformat()
+        for day in reversed(
+            range(
+                _SAMPLE_OBSERVATION_COUNT - _RECENT_TILE_COUNT,
+                _SAMPLE_OBSERVATION_COUNT,
+            )
+        )
+    ]
+    assert isinstance(controls[6 + _RECENT_TILE_COUNT], ft.TextButton)
+
+
+def test_full_observation_dialogs_build_history_only_when_opened() -> None:
+    """Test on-demand dialogs retain all observation details and actions.
+
+    Returns:
+        None: No value is returned.
+    """
+    page = FakePage()
+    app = RotzerCalendarApp(cast(ft.Page, page))
+    observations = tuple(
+        DailyObservation(observed_on=date(2026, 1, 1) + timedelta(days=day))
+        for day in range(_SAMPLE_OBSERVATION_COUNT)
+    )
+    cycle = Cycle("1", date(2026, 1, 1), observations=observations)
+
+    app._show_observation_details(cycle)
+
+    details_dialog = page.dialog
+    assert details_dialog is not None
+    assert isinstance(details_dialog.content, ft.Container)
+    detail_list = details_dialog.content.content
+    assert isinstance(detail_list, ft.ListView)
+    assert len(detail_list.controls) == _DETAIL_LIST_CONTROL_COUNT
+    details_row = detail_list.controls[1]
+    assert isinstance(details_row, ft.Row)
+    assert len(details_row.controls) == _SAMPLE_OBSERVATION_COUNT
+
+    app._show_all_observation_tiles(cycle)
+
+    history_dialog = page.dialog
+    assert history_dialog is not None
+    assert isinstance(history_dialog.content, ft.Container)
+    history_list = history_dialog.content.content
+    assert isinstance(history_list, ft.ListView)
+    assert len(history_list.controls) == _SAMPLE_OBSERVATION_COUNT
+
+
+def test_scrollable_view_builds_controls_on_demand() -> None:
+    """Test scrollable views configure lazy child construction.
+
+    Returns:
+        None: No value is returned.
+    """
+    app = RotzerCalendarApp(cast(ft.Page, FakePage()))
+    child = ft.Text("history entry")
+
+    scrollable = app._scrollable([child])
+
+    assert isinstance(scrollable, ft.Container)
+    assert isinstance(scrollable.content, ft.ListView)
+    assert scrollable.content.build_controls_on_demand is True
+    assert scrollable.content.controls == [child]
+
+
 def test_comparison_explains_missing_temperature_peak_and_open_cycle_data() -> None:
     """Test comparison explains missing temperature peak and open cycle data.
 
@@ -810,7 +1369,7 @@ def test_comparison_explains_missing_temperature_peak_and_open_cycle_data() -> N
     comparison = app._comparison_view()
 
     assert isinstance(comparison, ft.Container)
-    assert isinstance(comparison.content, ft.Column)
+    assert isinstance(comparison.content, ft.ListView)
     complete_status = comparison.content.controls[9]
     incomplete_status = comparison.content.controls[12]
     assert isinstance(complete_status, ft.Text)
@@ -839,7 +1398,7 @@ def test_cycle_history_shows_completed_cycle_length_statistics() -> None:
     history = app._cycles_view()
 
     assert isinstance(history, ft.Container)
-    assert isinstance(history.content, ft.Column)
+    assert isinstance(history.content, ft.ListView)
     stats = history.content.controls[2]
     assert isinstance(stats, ft.Text)
     assert "ostatnich 2 zakończonych cykli: 28,0 dni" in stats.value
@@ -1023,7 +1582,7 @@ def test_settings_include_a_short_drive_only_usage_tutorial() -> None:
     view = app._settings_view()
 
     assert isinstance(view, ft.Container)
-    assert isinstance(view.content, ft.Column)
+    assert isinstance(view.content, ft.ListView)
     tutorial_card = view.content.controls[3]
     assert isinstance(tutorial_card, ft.Card)
     card_container = tutorial_card.content
@@ -1058,7 +1617,7 @@ def test_drive_settings_report_folder_and_actual_last_successful_access() -> Non
 
     settings = app._settings_view()
     assert isinstance(settings, ft.Container)
-    assert isinstance(settings.content, ft.Column)
+    assert isinstance(settings.content, ft.ListView)
     account_card = settings.content.controls[1]
     assert isinstance(account_card, ft.Card)
     card_container = account_card.content
@@ -1447,6 +2006,14 @@ def test_drive_data_deletion_failure_resets_state_when_reload_fails(
             """
             raise DriveStorageError("reload failed")
 
+        def load_preferences(self) -> UserPreferences:
+            """Perform the load preferences operation.
+
+            Returns:
+                UserPreferences: Default preferences.
+            """
+            return UserPreferences()
+
     async def skip_token_refresh() -> None:
         """Perform the skip token refresh operation.
 
@@ -1550,10 +2117,10 @@ def test_android_sign_in_uses_native_authorization_bridge(
     assert app.selected_tab == 0
 
 
-def test_android_drive_token_refresh_uses_native_authorization(
+def test_android_drive_token_refresh_reuses_session_without_reauthorization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Test android drive token refresh uses native authorization.
+    """Test android drive token refresh reuses the session token.
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
@@ -1587,15 +2154,32 @@ def test_android_drive_token_refresh_uses_native_authorization(
             """Initialize the instance."""
             self.client = FakeClient()
 
-    async def authorize() -> str:
-        """Perform the authorize operation.
+    def unexpected_authorization() -> str:
+        """Fail if Android authorization is opened during refresh.
 
         Returns:
-            str: Text value produced by the operation.
-        """
-        return "refreshed-native-token"
+            str: This function never returns.
 
-    monkeypatch.setattr("rotzercalendar.ui.app.authorize_drive_access", authorize)
+        Raises:
+            AssertionError: Always raised when unexpected authorization starts.
+        """
+        raise AssertionError("Android authorization should not restart on refresh")
+
+    async def unexpected_async_authorization() -> str:
+        """Fail if Android authorization is opened during refresh.
+
+        Returns:
+            str: This function never returns.
+
+        Raises:
+            AssertionError: Always raised when unexpected authorization starts.
+        """
+        raise AssertionError("Android authorization should not restart on refresh")
+
+    monkeypatch.setattr(
+        "rotzercalendar.ui.app.authorize_drive_access",
+        unexpected_async_authorization,
+    )
     page = FakePage()
     page.platform = ft.PagePlatform.ANDROID
     app = RotzerCalendarApp(cast(ft.Page, page))
@@ -1604,7 +2188,7 @@ def test_android_drive_token_refresh_uses_native_authorization(
 
     asyncio.run(app._refresh_access_token())
 
-    assert storage.client.access_token == "refreshed-native-token"
+    assert storage.client.access_token == ""
 
 
 def test_empty_cycle_and_comparison_views_render_actionable_states() -> None:
@@ -1644,7 +2228,7 @@ def test_cycle_history_without_completed_cycles_shows_pending_statistics() -> No
     history = app._cycles_view()
 
     assert isinstance(history, ft.Container)
-    assert isinstance(history.content, ft.Column)
+    assert isinstance(history.content, ft.ListView)
     stats = history.content.controls[2]
     assert isinstance(stats, ft.Text)
     assert "po zakończeniu pierwszego cyklu" in stats.value
@@ -1683,19 +2267,25 @@ def test_comparison_view_recovers_invalid_selection_and_reports_export_errors(
         raise app_module.ChartExportError("render unavailable")
 
     monkeypatch.setattr(app.exporter, "to_comparison_png", fail_comparison)
+    app._clear_chart_caches()
     app.comparison_cycle_ids = ["1", "2", ""]
     comparison = app._comparison_view()
     assert isinstance(comparison, ft.Container)
-    assert isinstance(comparison.content, ft.Column)
-    assert any(
-        isinstance(control, ft.Text) and control.value == "render unavailable"
+    assert isinstance(comparison.content, ft.ListView)
+    chart_card = next(
+        control
         for control in comparison.content.controls
+        if isinstance(control, ft.Card)
     )
+    assert isinstance(chart_card.content, ft.Container)
+    assert isinstance(chart_card.content.content, ft.Container)
+    assert isinstance(chart_card.content.content.content, ft.Text)
+    assert chart_card.content.content.content.value == "render unavailable"
 
     app.comparison_cycle_ids = ["1", "1"]
     comparison = app._comparison_view()
     assert isinstance(comparison, ft.Container)
-    assert isinstance(comparison.content, ft.Column)
+    assert isinstance(comparison.content, ft.ListView)
     assert any(
         isinstance(control, ft.Text) and "co najmniej dwa różne cykle" in control.value
         for control in comparison.content.controls
@@ -1748,7 +2338,7 @@ def test_empty_sample_chart_shows_fallback_when_sample_file_is_unreadable(
     chart = app._chart_view()
 
     assert isinstance(chart, ft.Container)
-    assert isinstance(chart.content, ft.Column)
+    assert isinstance(chart.content, ft.ListView)
     card = chart.content.controls[2]
     assert isinstance(card, ft.Card)
     assert isinstance(card.content, ft.Container)
@@ -1788,8 +2378,9 @@ def test_chart_image_falls_back_when_chart_export_fails(
 
     chart = app._chart_image(cycle)
 
-    assert isinstance(chart, ft.Text)
-    assert "Wykres jest niedostępny" in chart.value
+    assert isinstance(chart, ft.Container)
+    assert isinstance(chart.content, ft.Text)
+    assert "Wykres jest niedostępny" in chart.content.value
 
 
 def test_observation_tiles_summarize_mucus_and_disturbed_measurements() -> None:

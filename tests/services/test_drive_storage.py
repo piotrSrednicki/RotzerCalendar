@@ -1,6 +1,7 @@
 """Tests for test drive storage."""
 
 import json
+import threading
 from datetime import date
 from typing import cast
 from urllib.error import HTTPError, URLError
@@ -168,6 +169,17 @@ def test_drive_storage_creates_folder_index_and_cycle_file() -> None:
     }
 
 
+def test_drive_storage_lists_no_cycles_from_an_empty_index() -> None:
+    """Test an empty Drive index returns an empty cycle list.
+
+    Returns:
+        None: No value is returned.
+    """
+    storage = GoogleDriveStorage(cast(GoogleDriveClient, MemoryDrive()))
+
+    assert storage.list_cycles() == []
+
+
 def test_drive_storage_updates_existing_cycle_without_duplicate_index_entry() -> None:
     """Test drive storage updates existing cycle without duplicate index entry.
 
@@ -197,6 +209,62 @@ def test_drive_storage_updates_existing_cycle_without_duplicate_index_entry() ->
         ]
     )
     assert len(index["cycles"]) == 1
+
+
+def test_drive_storage_downloads_cycles_concurrently_and_sorts_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test cycle reads overlap while returned cycles remain date-sorted.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch storage methods.
+
+    Returns:
+        None: No value is returned.
+    """
+    barrier = threading.Barrier(2, timeout=2)
+    cycles_by_file = {
+        "late-file": Cycle("late", date(2026, 2, 1)),
+        "early-file": Cycle("early", date(2026, 1, 1)),
+    }
+
+    class ConcurrentDrive:
+        """Provide a fake Drive client that waits for concurrent cycle reads."""
+
+        def download(self, file_id: str) -> bytes:
+            """Return serialized cycle data after synchronizing both reads.
+
+            Args:
+                file_id (str): Google Drive file identifier.
+
+            Returns:
+                bytes: Serialized cycle content.
+            """
+            barrier.wait()
+            return cycles_by_file[file_id].to_json().encode("utf-8")
+
+    storage = GoogleDriveStorage(cast(GoogleDriveClient, ConcurrentDrive()))
+    monkeypatch.setattr(
+        GoogleDriveStorage,
+        "_ensure_folder",
+        lambda _: "folder",
+    )
+    monkeypatch.setattr(
+        GoogleDriveStorage,
+        "_get_index",
+        lambda *_: {
+            "schema_version": 1,
+            "cycles": [
+                {"cycle_id": "late", "file_id": "late-file"},
+                {"cycle_id": "early", "file_id": "early-file"},
+            ],
+        },
+    )
+
+    assert storage.list_cycles() == [
+        cycles_by_file["early-file"],
+        cycles_by_file["late-file"],
+    ]
 
 
 def test_drive_storage_deletes_cycle_file_and_index_entry() -> None:
@@ -536,15 +604,62 @@ def test_drive_client_deletes_file_without_json_response() -> None:
     ]
 
 
-def test_drive_client_validates_tokens_and_supports_paged_requests() -> None:
-    """Test drive client validates tokens and supports paged requests.
+@pytest.mark.parametrize(
+    "timeout",
+    [0, -1, float("inf"), float("nan"), True, None, "20"],
+)
+def test_drive_client_rejects_invalid_timeout(timeout: object) -> None:
+    """Test drive client rejects invalid timeout values.
+
+    Args:
+        timeout (object): Invalid timeout value to validate.
+
+    Returns:
+        None: No value is returned.
+    """
+    with pytest.raises(ValueError, match="positive finite number"):
+        GoogleDriveClient("token", timeout=timeout)
+
+
+@pytest.fixture(params=["", "   ", " token", "token "])
+def blank_access_token(request: pytest.FixtureRequest) -> str:
+    """Provide blank access-token variants for validation tests.
+
+    Args:
+        request (pytest.FixtureRequest): Pytest request containing the parameter.
+
+    Returns:
+        str: Blank access-token variant.
+    """
+    return cast(str, request.param)
+
+
+def test_drive_client_validates_initial_token(
+    blank_access_token: str,
+) -> None:
+    """Test drive client rejects blank initial and refreshed tokens.
+
+    Args:
+        blank_access_token (str): Blank access-token variant to validate.
 
     Returns:
         None: No value is returned.
     """
     with pytest.raises(ValueError, match="access token"):
-        GoogleDriveClient("")
+        GoogleDriveClient(blank_access_token)
 
+
+def test_drive_client_validates_tokens_and_supports_paged_requests(
+    blank_access_token: str,
+) -> None:
+    """Test drive client validates tokens and supports paged requests.
+
+    Args:
+        blank_access_token (str): Blank access-token variant to validate.
+
+    Returns:
+        None: No value is returned.
+    """
     responses = iter(
         [
             b'{"files":[{"id":"one"},false],"nextPageToken":"next"}',
@@ -581,7 +696,7 @@ def test_drive_client_validates_tokens_and_supports_paged_requests() -> None:
 
     client = GoogleDriveClient("initial-token", transport=transport)
     with pytest.raises(ValueError, match="access token"):
-        client.set_access_token("")
+        client.set_access_token(blank_access_token)
     client.set_access_token("refreshed-token")
 
     assert client.list_files("trashed = false", "id") == [{"id": "one"}, {"id": "two"}]

@@ -46,17 +46,26 @@ def test_preferences_reject_invalid_or_unsupported_json(content: str) -> None:
         UserPreferences.from_json(content)
 
 
-def test_preferences_rejects_seconds_and_timezone() -> None:
+@pytest.mark.parametrize(
+    "measurement_time",
+    [
+        time(6, 30, 1),
+        time(6, 30, tzinfo=timezone.utc),
+    ],
+)
+def test_preferences_rejects_seconds_and_timezone(
+    measurement_time: time,
+) -> None:
     """Test preferences rejects seconds and timezone.
+
+    Args:
+        measurement_time (time): Invalid local measurement time to validate.
 
     Returns:
         None: No value is returned.
     """
     with pytest.raises(ValueError, match="HH:MM"):
-        UserPreferences(default_measurement_time=time(6, 30, 1))
-
-    with pytest.raises(ValueError, match="HH:MM"):
-        UserPreferences(default_measurement_time=time(6, 30, tzinfo=timezone.utc))
+        UserPreferences(default_measurement_time=measurement_time)
 
 
 @pytest.mark.parametrize(

@@ -19,33 +19,20 @@ from rotzercalendar.models.cycle import (
 )
 
 
-def test_cycle_json_round_trip_preserves_observations() -> None:
+def test_cycle_json_round_trip_preserves_observations(
+    sample_cycle: Cycle,
+) -> None:
     """Test cycle json round trip preserves observations.
+
+    Args:
+        sample_cycle (Cycle): Valid cycle used as the round-trip input.
 
     Returns:
         None: No value is returned.
     """
-    observation = DailyObservation(
-        observed_on=date(2025, 1, 2),
-        temperature_c=Decimal("36.45"),
-        measured_at=time(6, 30),
-        temperature_site=TemperatureSite.MOUTH,
-        temperature_disturbances=frozenset(
-            {TemperatureDisturbance.SHORT_OR_INTERRUPTED_SLEEP}
-        ),
-        bleeding=Bleeding.SPOTTING,
-        ovulation_pain=False,
-        notes="Spokojna noc",
-    )
-    cycle = Cycle(
-        cycle_id="cycle-1",
-        start_date=date(2025, 1, 1),
-        observations=(observation,),
-    )
+    restored = Cycle.from_json(sample_cycle.to_json())
 
-    restored = Cycle.from_json(cycle.to_json())
-
-    assert restored == cycle
+    assert restored == sample_cycle
 
 
 def test_observation_requires_temperature_context() -> None:

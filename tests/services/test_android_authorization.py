@@ -48,6 +48,34 @@ def install_fake_jnius(
     monkeypatch.setitem(sys.modules, "jnius", jnius)
 
 
+@pytest.fixture
+def fake_native_plugin() -> FakeNativePlugin:
+    """Create a native plugin with a pending authorization response.
+
+    Returns:
+        FakeNativePlugin: Fake plugin usable by Android authorization tests.
+    """
+    return FakeNativePlugin(json.dumps({"status": "pending"}))
+
+
+@pytest.fixture
+def pending_native_plugin(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_native_plugin: FakeNativePlugin,
+) -> FakeNativePlugin:
+    """Install a pending fake native plugin for authorization tests.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch modules.
+        fake_native_plugin (FakeNativePlugin): Pending plugin returned by the fixture.
+
+    Returns:
+        FakeNativePlugin: Installed pending plugin.
+    """
+    install_fake_jnius(monkeypatch, fake_native_plugin)
+    return fake_native_plugin
+
+
 def test_android_authorization_returns_native_drive_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -249,16 +277,18 @@ def test_android_authorization_waits_for_pending_response_then_returns_token(
 
 def test_android_authorization_times_out_after_pending_response(
     monkeypatch: pytest.MonkeyPatch,
+    pending_native_plugin: FakeNativePlugin,
 ) -> None:
     """Test android authorization times out after pending response.
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Pytest fixture used to patch dependencies.
+        pending_native_plugin (FakeNativePlugin): Installed pending native plugin.
 
     Returns:
         None: No value is returned.
     """
-    install_fake_jnius(monkeypatch, FakeNativePlugin(json.dumps({"status": "pending"})))
+    del pending_native_plugin
     times = iter((0.0, 0.0, 181.0))
     monkeypatch.setattr(
         "rotzercalendar.services.android_authorization.monotonic",

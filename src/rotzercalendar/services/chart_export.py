@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from datetime import date
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
@@ -26,7 +27,7 @@ from rotzercalendar.constants import (
 from rotzercalendar.constants import (
     MIN_COMPARISON_CYCLES as _MIN_COMPARE_CYCLES,
 )
-from rotzercalendar.models.cycle import Cycle
+from rotzercalendar.models.cycle import Cycle, DailyObservation
 
 _WIDTH = 1200
 _HEIGHT = 840
@@ -38,6 +39,20 @@ _MIN_TEMP = 36.0
 _MAX_TEMP = 37.5
 _TEMP_STEP = 0.05
 _FONT_NAME = "RotzerSansSerif"
+
+
+@lru_cache(maxsize=8)
+def _load_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
+    """Load and reuse a chart font for the given path and size.
+
+    Args:
+        font_path (str): Path to the TrueType font file.
+        size (int): Font size in pixels.
+
+    Returns:
+        ImageFont.FreeTypeFont: Loaded font used by Pillow.
+    """
+    return ImageFont.truetype(font_path, size)
 
 
 class ChartExportError(RuntimeError):
@@ -86,11 +101,12 @@ class CycleChartExporter:
             ChartExportError: If the chart cannot be generated or exported.
         """
         try:
-            font = ImageFont.truetype(str(self._font_path), 25)
-            title_font = ImageFont.truetype(str(self._font_path), 38)
+            font = _load_font(str(self._font_path), 25)
+            title_font = _load_font(str(self._font_path), 38)
             image = Image.new("RGB", (_WIDTH, _HEIGHT), BACKGROUND_COLOR)
             draw = ImageDraw.Draw(image)
-            self._draw_png(cycle, draw, font, title_font)
+            observations = sorted(cycle.observations, key=lambda item: item.observed_on)
+            self._draw_png(cycle, draw, font, title_font, observations)
             buffer = BytesIO()
             image.save(buffer, format="PNG")
             return buffer.getvalue()
@@ -198,8 +214,8 @@ class CycleChartExporter:
             raise ChartExportError("Choose two or three cycles to compare.")
         if alignment not in {"cycle_day", "mucus_peak"}:
             raise ChartExportError("Choose a supported cycle comparison alignment.")
-        font = ImageFont.truetype(str(self._font_path), 22)
-        title_font = ImageFont.truetype(str(self._font_path), 36)
+        font = _load_font(str(self._font_path), 22)
+        title_font = _load_font(str(self._font_path), 36)
         image = Image.new("RGB", (_WIDTH, _HEIGHT), BACKGROUND_COLOR)
         draw = ImageDraw.Draw(image)
         title = (
@@ -231,17 +247,15 @@ class CycleChartExporter:
                     (26, y - 14), f"{temperature:.2f}", fill=SAGE_COLOR, font=font
                 )
 
+        ordered_observations = [
+            sorted(cycle.observations, key=lambda item: item.observed_on)
+            for cycle in cycles
+        ]
         anchors: dict[str, date | None] = {}
         offsets: dict[str, int] = {}
-        for cycle in cycles:
+        for cycle, observations in zip(cycles, ordered_observations, strict=True):
             peak = next(
-                (
-                    item.observed_on
-                    for item in sorted(
-                        cycle.observations, key=lambda item: item.observed_on
-                    )
-                    if item.mucus_peak
-                ),
+                (item.observed_on for item in observations if item.mucus_peak),
                 None,
             )
             anchors[cycle.cycle_id] = peak
@@ -264,8 +278,8 @@ class CycleChartExporter:
 
         x_values = [
             chart_day(cycle, item.observed_on)
-            for cycle in cycles
-            for item in cycle.observations
+            for cycle, observations in zip(cycles, ordered_observations, strict=True)
+            for item in observations
             if item.temperature_c is not None
             and (alignment != "mucus_peak" or anchors[cycle.cycle_id] is not None)
         ]
@@ -274,7 +288,9 @@ class CycleChartExporter:
         day_span = max(1, maximum_day - minimum_day)
         colors_by_cycle = [SAGE_COLOR, TERRACOTTA_COLOR, "#6F9CAB"]
 
-        for index, cycle in enumerate(cycles):
+        for index, (cycle, observations) in enumerate(
+            zip(cycles, ordered_observations, strict=True)
+        ):
             color = colors_by_cycle[index]
             label = f"Cykl {cycle.cycle_id}"
             if alignment == "mucus_peak" and anchors[cycle.cycle_id] is None:
@@ -299,9 +315,7 @@ class CycleChartExporter:
                     ),
                     item,
                 )
-                for item in sorted(
-                    cycle.observations, key=lambda item: item.observed_on
-                )
+                for item in observations
                 if item.temperature_c is not None
             ]
             if len(points) > 1:
@@ -333,6 +347,7 @@ class CycleChartExporter:
         draw: ImageDraw.ImageDraw,
         font: ImageFont.FreeTypeFont,
         title_font: ImageFont.FreeTypeFont,
+        observations: list[DailyObservation],
     ) -> None:
         """Perform the draw png operation.
 
@@ -341,6 +356,8 @@ class CycleChartExporter:
             draw (ImageDraw.ImageDraw): Drawing context used to render the chart.
             font (ImageFont.FreeTypeFont): Font used to render chart labels.
             title_font (ImageFont.FreeTypeFont): Font used to render chart titles.
+            observations (list[DailyObservation]): Chronologically sorted cycle
+                observations.
 
         Returns:
             None: No value is returned.
@@ -354,8 +371,8 @@ class CycleChartExporter:
         )
         lower_temp, upper_temp = _temperature_bounds(cycle)
         self._draw_png_grid(draw, font, lower_temp, upper_temp)
-        self._draw_png_points(cycle, draw, font, lower_temp, upper_temp)
-        self._draw_png_observations(cycle, draw, font)
+        self._draw_png_points(cycle, draw, font, (lower_temp, upper_temp), observations)
+        self._draw_png_observations(observations, draw, font)
 
     def _draw_png_grid(
         self,
@@ -403,8 +420,8 @@ class CycleChartExporter:
         cycle: Cycle,
         draw: ImageDraw.ImageDraw,
         font: ImageFont.FreeTypeFont,
-        lower_temp: float,
-        upper_temp: float,
+        temperature_bounds: tuple[float, float],
+        observations: list[DailyObservation],
     ) -> None:
         """Perform the draw png points operation.
 
@@ -412,18 +429,20 @@ class CycleChartExporter:
             cycle (Cycle): Cycle whose observations are being processed.
             draw (ImageDraw.ImageDraw): Drawing context used to render the chart.
             font (ImageFont.FreeTypeFont): Font used to render chart labels.
-            lower_temp (float): Lower bound of the displayed temperature range.
-            upper_temp (float): Upper bound of the displayed temperature range.
+            temperature_bounds (tuple[float, float]): Lower and upper temperature
+                bounds used by the chart.
+            observations (list[DailyObservation]): Chronologically sorted cycle
+                observations.
 
         Returns:
             None: No value is returned.
         """
-        observations = sorted(cycle.observations, key=lambda item: item.observed_on)
         if not observations:
             draw.text(
                 (300, 350), "Brak zapisanych obserwacji", fill=SAGE_COLOR, font=font
             )
             return
+        lower_temp, upper_temp = temperature_bounds
         span_days = max(
             1,
             (observations[-1].observed_on - cycle.start_date).days,
@@ -470,12 +489,16 @@ class CycleChartExporter:
             )
 
     def _draw_png_observations(
-        self, cycle: Cycle, draw: ImageDraw.ImageDraw, font: ImageFont.FreeTypeFont
+        self,
+        observations: list[DailyObservation],
+        draw: ImageDraw.ImageDraw,
+        font: ImageFont.FreeTypeFont,
     ) -> None:
         """Perform the draw png observations operation.
 
         Args:
-            cycle (Cycle): Cycle whose observations are being processed.
+            observations (list[DailyObservation]): Chronologically sorted cycle
+                observations.
             draw (ImageDraw.ImageDraw): Drawing context used to render the chart.
             font (ImageFont.FreeTypeFont): Font used to render chart labels.
 
@@ -484,10 +507,7 @@ class CycleChartExporter:
         """
         y = 700
         draw.text((82, y), "Obserwacje", fill=TEXT_COLOR, font=font)
-        lines: list[str] = []
-        for observation in sorted(
-            cycle.observations, key=lambda item: item.observed_on
-        ):
+        for observation in observations[:3]:
             parts = [observation.observed_on.isoformat()]
             if observation.bleeding.value != "none":
                 parts.append(f"Krwawienie: {observation.bleeding.value}")
@@ -495,10 +515,8 @@ class CycleChartExporter:
                 parts.append(f"Śluz: {observation.mucus_sensation.value}")
             if observation.notes:
                 parts.append(observation.notes)
-            lines.append(" · ".join(parts))
-        for line in lines[:3]:
             y += 38
-            draw.text((82, y), line[:100], fill=TEXT_COLOR, font=font)
+            draw.text((82, y), " · ".join(parts)[:100], fill=TEXT_COLOR, font=font)
 
     def _draw_pdf(self, cycle: Cycle, canvas: Canvas) -> None:
         """Perform the draw pdf operation.
@@ -618,10 +636,12 @@ def _temperature_value_bounds(values: list[float]) -> tuple[float, float]:
     """
     lower = _MIN_TEMP
     upper = _MAX_TEMP
-    if values and min(values) < lower:
-        lower = max(35.5, math.floor((min(values) - 0.1) / _TEMP_STEP) * _TEMP_STEP)
-    if values and max(values) > upper:
-        upper = min(40.0, math.ceil((max(values) + 0.1) / _TEMP_STEP) * _TEMP_STEP)
+    if values:
+        minimum, maximum = min(values), max(values)
+        if minimum < lower:
+            lower = max(35.5, math.floor((minimum - 0.1) / _TEMP_STEP) * _TEMP_STEP)
+        if maximum > upper:
+            upper = min(40.0, math.ceil((maximum + 0.1) / _TEMP_STEP) * _TEMP_STEP)
     return lower, upper
 
 

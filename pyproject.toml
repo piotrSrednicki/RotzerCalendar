@@ -35,7 +35,7 @@ no_implicit_optional = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-ra"
+addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
 
 [tool.flet.android]

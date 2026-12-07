@@ -4,6 +4,42 @@ Notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Avoid reopening Android authorization for routine Drive refreshes and load
+  cycle/preferences data concurrently during sign-in/recovery.
+- Cache rendered cycle and comparison charts and invalidate them after data or
+  session changes to reduce UI rebuild and tab-switch latency.
+- Use immutable cycle values as chart-cache keys and bound both caches with
+  least-recently-used eviction to avoid repeated JSON serialization and
+  unbounded image-memory growth.
+- Render uncached cycle and comparison charts in worker threads so chart
+  generation does not block UI interactions.
+- Reuse in-flight chart renders when the same view is rebuilt, avoiding duplicate
+  worker jobs during rapid navigation.
+- Reuse the logged-in page shell when switching tabs and download indexed cycle
+  records concurrently (with a bounded worker pool) to reduce navigation and
+  Drive startup latency.
+- Reuse parsed chart fonts and sort observations once per PNG render, reducing
+  repeated chart-rendering work without changing exported content.
+- Reuse chronological observations throughout comparison-chart rendering and
+  format only the three PNG annotation rows that are displayed.
+- Reuse one chronological observation ordering across the active-cycle summary,
+  detail rows, and recent-entry tiles instead of sorting the history repeatedly.
+- Use Flet's on-demand ListView child construction for scrollable screens so
+  off-screen history controls are not all laid out eagerly.
+- Keep the active chart view focused on the ten most recent editable entries;
+  build full detail and edit/delete histories only when opened.
+- Centralize Google Drive access-token validation and reject surrounding
+  whitespace.
+- Add the documented `make test` target, enforce strict pytest marker/config
+  validation, and require 100% coverage for `make run-pytest-cov`.
+- Remove redundant OAuth environment cleanup from UI tests because the shared
+  autouse fixture already isolates each test case.
+- Reject nonnumeric and non-finite Google Drive timeout values and isolate OAuth
+  environment configuration across tests.
+- Replace placeholder coverage with shared pytest fixtures and fixture-backed
+  Android and blank-token test setup.
+- Validate Google Drive access tokens and HTTP timeout values at the client
+  boundary.
 - Increase application test coverage to 100% across all source modules.
 - Centralize shared application, comparison, Drive-folder, and UI/chart palette
   constants in `rotzercalendar.constants`.

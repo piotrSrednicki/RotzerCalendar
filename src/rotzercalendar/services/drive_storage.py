@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import cast
 from urllib.error import HTTPError, URLError
@@ -22,8 +24,29 @@ PREFERENCES_NAME = "settings.json"
 _FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
 _JSON_MIME_TYPE = "application/json"
 _HTTP_NOT_FOUND = 404
+_MAX_PARALLEL_CYCLE_DOWNLOADS = 8
 
 Transport = Callable[[str, str, dict[str, str], bytes | None, float], bytes]
+
+
+def _validate_access_token(access_token: object) -> None:
+    """Validate a Google OAuth access token.
+
+    Args:
+        access_token (object): Access token to validate.
+
+    Returns:
+        None: No value is returned.
+
+    Raises:
+        ValueError: If the access token is blank or has surrounding whitespace.
+    """
+    if not isinstance(access_token, str) or not access_token.strip():
+        raise ValueError("A Google Drive access token is required")
+    if access_token != access_token.strip():
+        raise ValueError(
+            "A Google Drive access token cannot contain surrounding whitespace"
+        )
 
 
 class DriveStorageError(RuntimeError):
@@ -46,8 +69,14 @@ class GoogleDriveClient:
         Raises:
             ValueError: If a field value is invalid.
         """
-        if not access_token:
-            raise ValueError("A Google Drive access token is required")
+        _validate_access_token(access_token)
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
+        ):
+            raise ValueError("Google Drive timeout must be a positive finite number")
         self._access_token = access_token
         self._transport = transport or _http_transport
         self._timeout = timeout
@@ -60,12 +89,8 @@ class GoogleDriveClient:
 
         Returns:
             None: No value is returned.
-
-        Raises:
-            ValueError: If a field value is invalid.
         """
-        if not access_token:
-            raise ValueError("A Google Drive access token is required")
+        _validate_access_token(access_token)
         self._access_token = access_token
 
     def list_files(self, query: str, fields: str) -> list[dict[str, object]]:
@@ -308,7 +333,7 @@ class GoogleDriveStorage:
         indexed_cycles = index["cycles"]
         if not isinstance(indexed_cycles, list):
             raise DriveStorageError("The Drive index contains invalid cycle data")
-        cycles: list[Cycle] = []
+        indexed_entries: list[tuple[str, str]] = []
         for item in indexed_cycles:
             if not isinstance(item, dict):
                 raise DriveStorageError(
@@ -320,18 +345,44 @@ class GoogleDriveStorage:
                 raise DriveStorageError(
                     "The Drive index contains an invalid cycle entry"
                 )
-            try:
-                cycle = Cycle.from_json(self.client.download(file_id).decode("utf-8"))
-            except ValueError as error:
-                raise DriveStorageError(
-                    f"Cycle {cycle_id} contains invalid or unsupported data."
-                ) from error
-            if cycle.cycle_id != cycle_id:
-                raise DriveStorageError(
-                    f"Cycle {cycle_id} does not match its Drive index entry."
+            indexed_entries.append((cycle_id, file_id))
+        if len(indexed_entries) == 1:
+            cycles = [self._download_indexed_cycle(indexed_entries[0])]
+        elif indexed_entries:
+            with ThreadPoolExecutor(
+                max_workers=min(len(indexed_entries), _MAX_PARALLEL_CYCLE_DOWNLOADS)
+            ) as executor:
+                cycles = list(
+                    executor.map(self._download_indexed_cycle, indexed_entries)
                 )
-            cycles.append(cycle)
+        else:
+            cycles = []
         return sorted(cycles, key=lambda cycle: cycle.start_date)
+
+    def _download_indexed_cycle(self, entry: tuple[str, str]) -> Cycle:
+        """Download and validate one cycle referenced by the Drive index.
+
+        Args:
+            entry (tuple[str, str]): Expected cycle ID and corresponding Drive file ID.
+
+        Returns:
+            Cycle: Validated cycle read from Google Drive.
+
+        Raises:
+            DriveStorageError: If the file is unreadable or disagrees with the index.
+        """
+        cycle_id, file_id = entry
+        try:
+            cycle = Cycle.from_json(self.client.download(file_id).decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as error:
+            raise DriveStorageError(
+                f"Cycle {cycle_id} contains invalid or unsupported data."
+            ) from error
+        if cycle.cycle_id != cycle_id:
+            raise DriveStorageError(
+                f"Cycle {cycle_id} does not match its Drive index entry."
+            )
+        return cycle
 
     def save_cycle(self, cycle: Cycle) -> None:
         """Create or update a cycle file and its index entry.

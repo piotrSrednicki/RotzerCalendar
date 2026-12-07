@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from pathlib import Path
-from typing import Mapping, TypeVar, cast
+from typing import Mapping, Sequence, TypeVar, cast
 
 import flet as ft
 from flet.auth.providers import GoogleOAuthProvider
@@ -64,6 +65,9 @@ from rotzercalendar.services.drive_storage import (
 )
 
 _CARD = "#FFFFFF"
+_MAX_CACHED_CYCLE_CHARTS = 8
+_MAX_CACHED_COMPARISON_CHARTS = 4
+_MAX_RECENT_OBSERVATION_TILES = 10
 _MUTED = "#657268"
 _CARD_BORDER = "#E5E8E1"
 _MAX_CONTENT_WIDTH = 960
@@ -204,6 +208,16 @@ class RotzerCalendarApp:
         self.export_format = "pdf"
         self.export_cycle_id = ""
         self.exporter = CycleChartExporter()
+        self._chart_cache: OrderedDict[Cycle, bytes] = OrderedDict()
+        self._comparison_chart_cache: OrderedDict[
+            tuple[tuple[Cycle, ...], str], bytes
+        ] = OrderedDict()
+        self._cycle_chart_tasks: dict[Cycle, asyncio.Task[bytes]] = {}
+        self._comparison_chart_tasks: dict[
+            tuple[tuple[Cycle, ...], str], asyncio.Task[bytes]
+        ] = {}
+        self._main_content: ft.Container | None = None
+        self._navigation_bar: ft.NavigationBar | None = None
         page.title = "RotzerCalendar"
         page.theme_mode = ft.ThemeMode.LIGHT
         page.theme = ft.Theme(
@@ -229,14 +243,30 @@ class RotzerCalendarApp:
         Returns:
             None: No value is returned.
         """
-        self.page.clean()
         if self.storage is None:
+            self.page.clean()
+            self._main_content = None
+            self._navigation_bar = None
             self.page.appbar = None
             self.page.navigation_bar = None
             self.page.add(self._welcome_view())
             self.page.update()
             return
 
+        views = [
+            self._chart_view,
+            self._cycles_view,
+            self._comparison_view,
+            self._settings_view,
+        ]
+        active_view = views[self.selected_tab]()
+        if self._main_content is not None and self._navigation_bar is not None:
+            self._navigation_bar.selected_index = self.selected_tab
+            self._main_content.content = active_view
+            self.page.update()
+            return
+
+        self.page.clean()
         self.page.appbar = ft.AppBar(
             title=ft.Text(
                 "RotzerCalendar",
@@ -255,7 +285,7 @@ class RotzerCalendarApp:
                 )
             ],
         )
-        self.page.navigation_bar = ft.NavigationBar(
+        self._navigation_bar = ft.NavigationBar(
             selected_index=self.selected_tab,
             bgcolor=_CARD,
             indicator_color="#E2E9E1",
@@ -271,13 +301,9 @@ class RotzerCalendarApp:
             ],
             on_change=self._on_tab_change,
         )
-        views = [
-            self._chart_view,
-            self._cycles_view,
-            self._comparison_view,
-            self._settings_view,
-        ]
-        self.page.add(views[self.selected_tab]())
+        self.page.navigation_bar = self._navigation_bar
+        self._main_content = ft.Container(content=active_view, expand=True)
+        self.page.add(self._main_content)
         self.page.update()
 
     def _welcome_view(self) -> ft.Control:
@@ -434,9 +460,10 @@ class RotzerCalendarApp:
                     ),
                 ]
             )
-        latest = max(
-            cycle.observations, key=lambda item: item.observed_on, default=None
+        observations = tuple(
+            sorted(cycle.observations, key=lambda item: item.observed_on)
         )
+        latest = observations[-1] if observations else None
         day = (
             (date.today() - cycle.start_date).days + 1
             if cycle.start_date <= date.today()
@@ -489,7 +516,11 @@ class RotzerCalendarApp:
                             color=_TEXT,
                         ),
                         self._chart_image(cycle),
-                        *self._observation_rows(cycle),
+                        ft.TextButton(
+                            "Pokaż szczegółowe dane wszystkich dni",
+                            icon=ft.Icons.LIST_ALT,
+                            on_click=lambda _: self._show_observation_details(cycle),
+                        ),
                         ft.Text(
                             "Wykres przedstawia zapisane pomiary. Puste markery "
                             "oznaczają pomiary oznaczone jako zaburzone; nie są "
@@ -528,21 +559,42 @@ class RotzerCalendarApp:
                         weight=ft.FontWeight.W_600,
                         color=_TEXT,
                     ),
-                    *self._observation_tiles(cycle),
+                    *self._observation_tiles(
+                        cycle, observations[-_MAX_RECENT_OBSERVATION_TILES:]
+                    ),
                 ]
             )
+            if len(observations) > _MAX_RECENT_OBSERVATION_TILES:
+                items.append(
+                    ft.TextButton(
+                        f"Pokaż wszystkie wpisy ({len(observations)})",
+                        icon=ft.Icons.HISTORY,
+                        on_click=lambda _: self._show_all_observation_tiles(cycle),
+                    )
+                )
         return self._scrollable(items)
 
-    def _observation_rows(self, cycle: Cycle) -> list[ft.Control]:
+    def _observation_rows(
+        self,
+        cycle: Cycle,
+        observations: Sequence[DailyObservation] | None = None,
+    ) -> list[ft.Control]:
         """Perform the observation rows operation.
 
         Args:
             cycle (Cycle): Cycle whose observations are being processed.
+            observations (Sequence[DailyObservation] | None): Chronologically
+                ordered observations to reuse, or None to sort the cycle values.
 
         Returns:
             list[ft.Control]: Items produced by the operation.
         """
-        if not cycle.observations:
+        ordered_observations = (
+            sorted(cycle.observations, key=lambda item: item.observed_on)
+            if observations is None
+            else observations
+        )
+        if not ordered_observations:
             return [
                 ft.Text(
                     "Zapisz obserwację, aby zobaczyć szczegóły dni pod wykresem.",
@@ -551,9 +603,7 @@ class RotzerCalendarApp:
             ]
 
         day_columns: list[ft.Control] = []
-        for observation in sorted(
-            cycle.observations, key=lambda item: item.observed_on
-        ):
+        for observation in ordered_observations:
             day_number = (observation.observed_on - cycle.start_date).days + 1
             details: list[ft.Control] = [
                 ft.Text(f"Dzień {day_number} · {observation.observed_on:%d.%m.%Y}"),
@@ -872,26 +922,7 @@ class RotzerCalendarApp:
             alignment,
         ]
         if len(selected) >= _MIN_COMPARISON_CYCLES:
-            try:
-                comparison_png = self.exporter.to_comparison_png(
-                    selected, self.comparison_alignment
-                )
-                items.append(
-                    self._card(
-                        ft.Image(
-                            src=comparison_png,
-                            fit=ft.BoxFit.CONTAIN,
-                            width=760,
-                            height=480,
-                            error_content=ft.Text(
-                                "Nie udało się wyświetlić wykresu porównawczego."
-                            ),
-                        )
-                    )
-                )
-            except ChartExportError as error:
-                logger.warning("Cycle comparison chart unavailable: {}", error)
-                items.append(ft.Text(str(error), color=_TERRACOTTA))
+            items.append(self._card(self._comparison_chart_image(selected)))
         else:
             items.append(
                 ft.Text(
@@ -928,6 +959,112 @@ class RotzerCalendarApp:
                 ]
             )
         return self._scrollable(items)
+
+    def _comparison_chart_image(self, cycles: list[Cycle]) -> ft.Control:
+        """Build a comparison chart control and render cache misses asynchronously.
+
+        Args:
+            cycles (list[Cycle]): Cycles selected for comparison.
+
+        Returns:
+            ft.Control: Cached chart image or a loading control.
+        """
+        cache_key = (tuple(cycles), self.comparison_alignment)
+        png = self._comparison_chart_cache.get(cache_key)
+        if png is not None:
+            self._comparison_chart_cache.move_to_end(cache_key)
+            return self._comparison_chart_control(png)
+
+        placeholder = self._chart_placeholder()
+        self.page.run_task(
+            self._load_comparison_chart,
+            cycles,
+            self.comparison_alignment,
+            placeholder,
+        )
+        return placeholder
+
+    async def _load_comparison_chart(
+        self, cycles: list[Cycle], alignment: str, placeholder: ft.Container
+    ) -> None:
+        """Render a comparison chart in a worker and update its placeholder.
+
+        Args:
+            cycles (list[Cycle]): Cycles selected for comparison.
+            alignment (str): Alignment applied to the comparison chart.
+            placeholder (ft.Container): Loading control replaced after rendering.
+
+        Returns:
+            None: No value is returned.
+        """
+        cache_key = (tuple(cycles), alignment)
+        task = self._comparison_chart_tasks.get(cache_key)
+        if task is None:
+            task = asyncio.create_task(
+                asyncio.to_thread(self.exporter.to_comparison_png, cycles, alignment)
+            )
+            self._comparison_chart_tasks[cache_key] = task
+        try:
+            png = await task
+        except ChartExportError as error:
+            logger.warning("Cycle comparison chart unavailable: {}", error)
+            placeholder.content = ft.Text(str(error), color=_TERRACOTTA)
+        else:
+            if self._comparison_chart_cache.get(cache_key) is None:
+                self._store_comparison_chart(tuple(cycles), alignment, png)
+            placeholder.content = self._comparison_chart_control(png)
+        finally:
+            if self._comparison_chart_tasks.get(cache_key) is task:
+                del self._comparison_chart_tasks[cache_key]
+        self.page.update()
+
+    def _store_comparison_chart(
+        self, cycles: tuple[Cycle, ...], alignment: str, png: bytes
+    ) -> None:
+        """Store a comparison chart and evict the least recently used entry if needed.
+
+        Args:
+            cycles (tuple[Cycle, ...]): Cycles included in the chart.
+            alignment (str): Alignment applied to the chart.
+            png (bytes): Rendered comparison chart image.
+
+        Returns:
+            None: No value is returned.
+        """
+        self._comparison_chart_cache[(cycles, alignment)] = png
+        if len(self._comparison_chart_cache) > _MAX_CACHED_COMPARISON_CHARTS:
+            self._comparison_chart_cache.popitem(last=False)
+
+    @staticmethod
+    def _chart_placeholder() -> ft.Container:
+        """Create a fixed-size loading control for an asynchronously rendered chart.
+
+        Returns:
+            ft.Container: Loading indicator with reserved chart dimensions.
+        """
+        return ft.Container(
+            content=ft.ProgressRing(),
+            width=760,
+            height=480,
+        )
+
+    @staticmethod
+    def _comparison_chart_control(png: bytes) -> ft.Image:
+        """Create an image control for a rendered comparison chart.
+
+        Args:
+            png (bytes): Rendered comparison chart image.
+
+        Returns:
+            ft.Image: Comparison chart image control.
+        """
+        return ft.Image(
+            src=png,
+            fit=ft.BoxFit.CONTAIN,
+            width=760,
+            height=480,
+            error_content=ft.Text("Nie udało się wyświetlić wykresu porównawczego."),
+        )
 
     def _set_comparison_cycle(self, slot: int, cycle_id: str | None) -> None:
         """Perform the set comparison cycle operation.
@@ -1206,6 +1343,15 @@ class RotzerCalendarApp:
         """
         self.last_drive_access = datetime.now().astimezone()
 
+    def _clear_chart_caches(self) -> None:
+        """Clear rendered cycle and comparison charts after data changes.
+
+        Returns:
+            None: No value is returned.
+        """
+        self._chart_cache.clear()
+        self._comparison_chart_cache.clear()
+
     def _confirm_delete_drive_data(self, _: Event[ft.OutlinedButton]) -> None:
         """Perform the confirm delete drive data operation.
 
@@ -1271,6 +1417,7 @@ class RotzerCalendarApp:
         try:
             await self._refresh_access_token()
             await asyncio.to_thread(storage.delete_app_data)
+            self._clear_chart_caches()
             self.cycles = []
             self.preferences = UserPreferences()
             self.active_cycle_id = None
@@ -1288,8 +1435,13 @@ class RotzerCalendarApp:
             logger.warning("Drive app data deletion failed: {}", error)
             try:
                 await self._refresh_access_token()
-                self.cycles = await asyncio.to_thread(storage.list_cycles)
-                self.preferences = await asyncio.to_thread(storage.load_preferences)
+                self._clear_chart_caches()
+                cycles, preferences = await asyncio.gather(
+                    asyncio.to_thread(storage.list_cycles),
+                    asyncio.to_thread(storage.load_preferences),
+                )
+                self.cycles = cycles
+                self.preferences = preferences
                 self._mark_drive_access()
             except (DriveStorageError, AndroidAuthorizationError) as refresh_error:
                 logger.warning(
@@ -1686,6 +1838,7 @@ class RotzerCalendarApp:
                 self.cycles.append(previous_cycle)
             self.cycles.sort(key=lambda item: item.start_date)
             self.active_cycle_id = selected_cycle.cycle_id
+            self._clear_chart_caches()
             self._render()
             self._show_message("Obserwacja została zapisana na Dysku Google.")
         except (ValueError, InvalidOperation) as error:
@@ -1868,6 +2021,7 @@ class RotzerCalendarApp:
         """
         self.storage = None
         self.last_drive_access = None
+        self._clear_chart_caches()
         self.cycles = []
         self.preferences = UserPreferences()
         self.active_cycle_id = None
@@ -1882,9 +2036,12 @@ class RotzerCalendarApp:
             None: No value is returned.
         """
         storage = GoogleDriveStorage(GoogleDriveClient(access_token))
-        cycles = await asyncio.to_thread(storage.list_cycles)
-        preferences = await asyncio.to_thread(storage.load_preferences)
+        cycles, preferences = await asyncio.gather(
+            asyncio.to_thread(storage.list_cycles),
+            asyncio.to_thread(storage.load_preferences),
+        )
 
+        self._clear_chart_caches()
         self.storage = storage
         self.cycles = cycles
         self.preferences = preferences
@@ -1904,12 +2061,11 @@ class RotzerCalendarApp:
         if self.storage is None:
             raise DriveStorageError("Google Drive is not connected.")
         if self.page.platform == ft.PagePlatform.ANDROID:
-            access_token = await authorize_drive_access()
-        else:
-            if self.page.auth is None:
-                raise DriveStorageError("Google Drive is not connected.")
-            token = await self.page.auth.get_token()
-            access_token = token.access_token
+            return
+        if self.page.auth is None:
+            raise DriveStorageError("Google Drive is not connected.")
+        token = await self.page.auth.get_token()
+        access_token = token.access_token
         self.storage.client.set_access_token(access_token)
 
     def _on_tab_change(self, event: Event[ft.NavigationBar]) -> None:
@@ -1960,20 +2116,14 @@ class RotzerCalendarApp:
         Returns:
             ft.Control: Value produced by chart image.
         """
-        try:
-            chart: ft.Control = ft.Image(
-                src=self.exporter.to_png(cycle),
-                fit=ft.BoxFit.CONTAIN,
-                width=760,
-                height=480,
-                error_content=ft.Text("Nie udało się wyświetlić wykresu."),
-            )
-        except ChartExportError as error:
-            logger.exception("Could not render cycle chart: {}", error)
-            chart = ft.Text(
-                "Wykres jest niedostępny. Zapisane obserwacje pozostają bez zmian.",
-                color=_TERRACOTTA,
-            )
+        chart: ft.Control
+        png = self._chart_cache.get(cycle)
+        if png is None:
+            chart = self._chart_placeholder()
+            self.page.run_task(self._load_cycle_chart, cycle, chart)
+        else:
+            self._chart_cache.move_to_end(cycle)
+            chart = self._cycle_chart_control(png)
         if not interactive or not cycle.observations:
             return chart
 
@@ -2007,21 +2157,91 @@ class RotzerCalendarApp:
             spacing=8,
         )
 
-    def _observation_tiles(self, cycle: Cycle) -> list[ft.Control]:
+    async def _load_cycle_chart(self, cycle: Cycle, placeholder: ft.Container) -> None:
+        """Render a cycle chart in a worker and update its placeholder.
+
+        Args:
+            cycle (Cycle): Cycle whose observations are being charted.
+            placeholder (ft.Container): Loading control replaced after rendering.
+
+        Returns:
+            None: No value is returned.
+        """
+        task = self._cycle_chart_tasks.get(cycle)
+        if task is None:
+            task = asyncio.create_task(asyncio.to_thread(self.exporter.to_png, cycle))
+            self._cycle_chart_tasks[cycle] = task
+        try:
+            png = await task
+        except ChartExportError as error:
+            logger.warning("Could not render cycle chart: {}", error)
+            placeholder.content = ft.Text(
+                "Wykres jest niedostępny. Zapisane obserwacje pozostają bez zmian.",
+                color=_TERRACOTTA,
+            )
+        else:
+            if self._chart_cache.get(cycle) is None:
+                self._store_cycle_chart(cycle, png)
+            placeholder.content = self._cycle_chart_control(png)
+        finally:
+            if self._cycle_chart_tasks.get(cycle) is task:
+                del self._cycle_chart_tasks[cycle]
+        self.page.update()
+
+    def _store_cycle_chart(self, cycle: Cycle, png: bytes) -> None:
+        """Store a cycle chart and evict the least recently used entry if needed.
+
+        Args:
+            cycle (Cycle): Cycle represented by the rendered chart.
+            png (bytes): Rendered cycle chart image.
+
+        Returns:
+            None: No value is returned.
+        """
+        self._chart_cache[cycle] = png
+        if len(self._chart_cache) > _MAX_CACHED_CYCLE_CHARTS:
+            self._chart_cache.popitem(last=False)
+
+    @staticmethod
+    def _cycle_chart_control(png: bytes) -> ft.Image:
+        """Create an image control for a rendered cycle chart.
+
+        Args:
+            png (bytes): Rendered cycle chart image.
+
+        Returns:
+            ft.Image: Cycle chart image control.
+        """
+        return ft.Image(
+            src=png,
+            fit=ft.BoxFit.CONTAIN,
+            width=760,
+            height=480,
+            error_content=ft.Text("Nie udało się wyświetlić wykresu."),
+        )
+
+    def _observation_tiles(
+        self,
+        cycle: Cycle,
+        observations: Sequence[DailyObservation] | None = None,
+    ) -> list[ft.Control]:
         """Perform the observation tiles operation.
 
         Args:
             cycle (Cycle): Cycle whose observations are being processed.
+            observations (Sequence[DailyObservation] | None): Chronologically
+                ordered observations to reuse, or None to sort the cycle values.
 
         Returns:
             list[ft.Control]: Items produced by the operation.
         """
+        ordered_observations = (
+            sorted(cycle.observations, key=lambda item: item.observed_on)
+            if observations is None
+            else observations
+        )
         tiles: list[ft.Control] = []
-        for observation in sorted(
-            cycle.observations,
-            key=lambda item: item.observed_on,
-            reverse=True,
-        ):
+        for observation in reversed(ordered_observations):
             summary: list[str] = [_BLEEDING_LABELS[observation.bleeding]]
             if observation.temperature_c is not None:
                 summary.append(f"{observation.temperature_c:.2f} °C")
@@ -2063,6 +2283,62 @@ class RotzerCalendarApp:
                 )
             )
         return tiles
+
+    def _show_observation_details(self, cycle: Cycle) -> None:
+        """Show all daily observation details in an on-demand dialog.
+
+        Args:
+            cycle (Cycle): Cycle whose full observation details are displayed.
+
+        Returns:
+            None: No value is returned.
+        """
+        dialog: ft.AlertDialog
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Szczegółowe dane obserwacji"),
+            content=ft.Container(
+                content=ft.ListView(
+                    controls=self._observation_rows(cycle),
+                    build_controls_on_demand=True,
+                    expand=True,
+                    spacing=8,
+                ),
+                height=450,
+            ),
+            actions=[
+                ft.TextButton("Zamknij", on_click=lambda _: self._close_dialog(dialog))
+            ],
+        )
+        self.page.show_dialog(dialog)
+
+    def _show_all_observation_tiles(self, cycle: Cycle) -> None:
+        """Show every editable observation tile in an on-demand dialog.
+
+        Args:
+            cycle (Cycle): Cycle whose observation history is displayed.
+
+        Returns:
+            None: No value is returned.
+        """
+        dialog: ft.AlertDialog
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text("Wszystkie wpisy"),
+            content=ft.Container(
+                content=ft.ListView(
+                    controls=self._observation_tiles(cycle),
+                    build_controls_on_demand=True,
+                    expand=True,
+                    spacing=8,
+                ),
+                height=450,
+            ),
+            actions=[
+                ft.TextButton("Zamknij", on_click=lambda _: self._close_dialog(dialog))
+            ],
+        )
+        self.page.show_dialog(dialog)
 
     def _edit_day(self, cycle: Cycle, observed_on: date) -> None:
         """Perform the edit day operation.
@@ -2193,6 +2469,7 @@ class RotzerCalendarApp:
         try:
             await self._refresh_access_token()
             await asyncio.to_thread(storage.save_cycle, updated_cycle)
+            self._clear_chart_caches()
             self.cycles = [
                 updated_cycle if item.cycle_id == cycle.cycle_id else item
                 for item in self.cycles
@@ -2231,6 +2508,7 @@ class RotzerCalendarApp:
         try:
             await self._refresh_access_token()
             await asyncio.to_thread(storage.delete_cycle, cycle.cycle_id)
+            self._clear_chart_caches()
             self.cycles = [
                 item for item in self.cycles if item.cycle_id != cycle.cycle_id
             ]
@@ -2468,11 +2746,11 @@ class RotzerCalendarApp:
             bgcolor=_BACKGROUND,
             padding=24,
             alignment=ft.Alignment.TOP_CENTER,
-            content=ft.Column(
-                controls,
+            content=ft.ListView(
+                controls=controls,
+                build_controls_on_demand=True,
                 scroll=ft.ScrollMode.AUTO,
                 spacing=16,
-                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
                 width=_MAX_CONTENT_WIDTH,
             ),
         )
