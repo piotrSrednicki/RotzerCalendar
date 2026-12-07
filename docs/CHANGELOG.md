@@ -22,6 +22,8 @@ Notable changes to this project are documented here.
   repeated chart-rendering work without changing exported content.
 - Reuse chronological observations throughout comparison-chart rendering and
   format only the three PNG annotation rows that are displayed.
+- Simplify comparison-chart alignment by tracking per-cycle day offsets directly
+  and applying one shared day-mapping helper.
 - Reuse one chronological observation ordering across the active-cycle summary,
   detail rows, and recent-entry tiles instead of sorting the history repeatedly.
 - Use Flet's on-demand ListView child construction for scrollable screens so

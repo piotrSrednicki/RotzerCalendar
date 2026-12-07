@@ -19,6 +19,7 @@ from rotzercalendar.models.cycle import (
 from rotzercalendar.services.chart_export import (
     ChartExportError,
     CycleChartExporter,
+    _comparison_day,
     _default_font_path,
     _load_font,
     _temperature_value_bounds,
@@ -166,6 +167,28 @@ def test_peak_aligned_comparison_handles_unmarked_cycle() -> None:
 
     with Image.open(BytesIO(png)) as image:
         assert image.size == (1200, 840)
+
+
+@pytest.mark.parametrize(
+    ("offset", "expected_day"),
+    [(0, 2), (2, 0)],
+)
+def test_comparison_day_applies_alignment_offset(
+    offset: int,
+    expected_day: int,
+) -> None:
+    """Test comparison day applies the selected alignment offset.
+
+    Args:
+        offset (int): Day offset applied by the alignment.
+        expected_day (int): Expected zero-based comparison day.
+
+    Returns:
+        None: No value is returned.
+    """
+    cycle = Cycle("1", date(2026, 1, 1))
+
+    assert _comparison_day(cycle, date(2026, 1, 3), offset) == expected_day
 
 
 @pytest.fixture

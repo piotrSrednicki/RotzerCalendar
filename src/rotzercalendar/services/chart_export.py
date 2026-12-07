@@ -251,49 +251,38 @@ class CycleChartExporter:
             sorted(cycle.observations, key=lambda item: item.observed_on)
             for cycle in cycles
         ]
-        anchors: dict[str, date | None] = {}
-        offsets: dict[str, int] = {}
-        for cycle, observations in zip(cycles, ordered_observations, strict=True):
-            peak = next(
-                (item.observed_on for item in observations if item.mucus_peak),
-                None,
-            )
-            anchors[cycle.cycle_id] = peak
-            offsets[cycle.cycle_id] = (
-                (peak - cycle.start_date).days if peak is not None else 0
-            )
-
-        def chart_day(cycle: Cycle, observed_on: date) -> int:
-            """Return the horizontal comparison day for one observation.
-
-            Args:
-                cycle (Cycle): Cycle whose observations are being processed.
-                observed_on (date): Value used by chart day.
-
-            Returns:
-                int: Value produced by chart day.
-            """
-            day = (observed_on - cycle.start_date).days
-            return day - offsets[cycle.cycle_id] if alignment == "mucus_peak" else day
+        offsets: list[int | None] = []
+        if alignment == "cycle_day":
+            offsets = [0] * len(cycles)
+        else:
+            for cycle, observations in zip(cycles, ordered_observations, strict=True):
+                peak = next(
+                    (item.observed_on for item in observations if item.mucus_peak),
+                    None,
+                )
+                offsets.append(
+                    (peak - cycle.start_date).days if peak is not None else None
+                )
 
         x_values = [
-            chart_day(cycle, item.observed_on)
-            for cycle, observations in zip(cycles, ordered_observations, strict=True)
+            _comparison_day(cycle, item.observed_on, offset)
+            for cycle, observations, offset in zip(
+                cycles, ordered_observations, offsets, strict=True
+            )
             for item in observations
-            if item.temperature_c is not None
-            and (alignment != "mucus_peak" or anchors[cycle.cycle_id] is not None)
+            if item.temperature_c is not None and offset is not None
         ]
         minimum_day = min(x_values, default=0)
         maximum_day = max(x_values, default=1)
         day_span = max(1, maximum_day - minimum_day)
         colors_by_cycle = [SAGE_COLOR, TERRACOTTA_COLOR, "#6F9CAB"]
 
-        for index, (cycle, observations) in enumerate(
-            zip(cycles, ordered_observations, strict=True)
+        for index, (cycle, observations, offset) in enumerate(
+            zip(cycles, ordered_observations, offsets, strict=True)
         ):
             color = colors_by_cycle[index]
             label = f"Cykl {cycle.cycle_id}"
-            if alignment == "mucus_peak" and anchors[cycle.cycle_id] is None:
+            if offset is None:
                 label += " — brak oznaczonego szczytu"
                 draw.text((80, 105 + index * 36), label, fill=color, font=font)
                 continue
@@ -302,7 +291,7 @@ class CycleChartExporter:
                 (
                     _CHART_LEFT
                     + int(
-                        (chart_day(cycle, item.observed_on) - minimum_day)
+                        (_comparison_day(cycle, item.observed_on, offset) - minimum_day)
                         / day_span
                         * (_CHART_RIGHT - _CHART_LEFT)
                     ),
@@ -623,6 +612,20 @@ def _temperature_bounds(cycle: Cycle) -> tuple[float, float]:
         if observation.temperature_c is not None
     ]
     return _temperature_value_bounds(values)
+
+
+def _comparison_day(cycle: Cycle, observed_on: date, offset: int) -> int:
+    """Return an observation's horizontal day relative to its comparison anchor.
+
+    Args:
+        cycle (Cycle): Cycle containing the observation.
+        observed_on (date): Date of the observation.
+        offset (int): Day offset applied for the selected alignment.
+
+    Returns:
+        int: Zero-based comparison day.
+    """
+    return (observed_on - cycle.start_date).days - offset
 
 
 def _temperature_value_bounds(values: list[float]) -> tuple[float, float]:
